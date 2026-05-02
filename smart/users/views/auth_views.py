@@ -1,0 +1,112 @@
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.permissions import AllowAny
+from django.contrib.auth.hashers import check_password
+from django.shortcuts import redirect
+from django.conf import settings
+from datetime import datetime, timedelta
+import requests
+import jwt
+
+from users.models import User
+from users.serializers import RegisterSerializer, LoginSerializer
+from shared.tokens import get_tokens_for_user
+
+class RegisterView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = RegisterSerializer(data=request.data)
+        if serializer.is_valid():
+            user = serializer.save()
+            tokens = get_tokens_for_user(user)
+            return Response({
+                'message': 'User registered successfully.',
+                'user': {
+                    'id': str(user.id),
+                    'full_name': user.full_name,
+                    'email': user.email,
+                    'role': user.role,
+                },
+                **tokens
+            }, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class LoginView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = LoginSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        email = serializer.validated_data['email']
+        password = serializer.validated_data['password']
+        user = User.objects(email=email).first()
+
+        if not user or not check_password(password, user.password):
+            return Response({'error': 'Invalid email or password.'}, status=status.HTTP_401_UNAUTHORIZED)
+
+        tokens = get_tokens_for_user(user)
+        return Response({
+            'message': 'Login successful.',
+            'user': {
+                'id': str(user.id),
+                'full_name': user.full_name,
+                'email': user.email,
+                'role': user.role,
+                'avatar': user.avatar,
+            },
+            **tokens
+        })
+
+class GoogleAuthView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        code = request.GET.get('code')
+        if not code:
+            return Response({'error': 'No code provided'}, status=400)
+
+        token_res = requests.post('https://oauth2.googleapis.com/token', data={
+            'code': code,
+            'client_id': settings.GOOGLE_CLIENT_ID,
+            'client_secret': settings.GOOGLE_CLIENT_SECRET,
+            'redirect_uri': 'http://127.0.0.1:8000/api/auth/google/',
+            'grant_type': 'authorization_code',
+        })
+        token_data = token_res.json()
+        if 'error' in token_data:
+            return Response({'error': token_data}, status=400)
+
+        user_info_res = requests.get(
+            'https://www.googleapis.com/oauth2/v2/userinfo',
+            headers={'Authorization': f'Bearer {token_data["access_token"]}'}
+        )
+        user_info = user_info_res.json()
+
+        user = User.objects(email=user_info['email']).first()
+        if not user:
+            user = User(
+                email=user_info['email'],
+                full_name=user_info.get('name', 'Google User'),
+                password='',
+                role='visually_impaired',
+                google_id=user_info.get('id'),
+                avatar=user_info.get('picture'),
+            )
+            user.save()
+        else:
+            user.google_id = user_info.get('id')
+            user.avatar = user_info.get('picture')
+            user.save()
+
+        payload = {
+            'user_id': str(user.id),
+            'email': user.email,
+            'role': user.role,
+            'exp': datetime.utcnow() + timedelta(days=1),
+        }
+        access_token = jwt.encode(payload, settings.SECRET_KEY, algorithm='HS256')
+        return redirect(f'http://127.0.0.1:8000/api/auth-test/?access={access_token}')
