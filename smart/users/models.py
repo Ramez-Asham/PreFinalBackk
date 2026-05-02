@@ -2,6 +2,8 @@ import mongoengine as me
 from django.utils import timezone
 
 # ── 1. USERS ─────────────────────────────────────────────
+
+
 class User(me.Document):
     ROLE_CHOICES = ('visually_impaired', 'child', 'parent', 'admin')
 
@@ -13,7 +15,7 @@ class User(me.Document):
     role = me.StringField(choices=ROLE_CHOICES, required=True)
     phone_number = me.StringField()
     is_active = me.BooleanField(default=True)
-    
+
     # Relationships
     emergency_contacts = me.ListField(me.ReferenceField('self'))
     linked_dependents = me.ListField(me.ReferenceField('self'))
@@ -36,15 +38,19 @@ class User(me.Document):
     }
 
 # ── 2. DEPENDENT PROFILES ────────────────────────────────
+
+
 class DependentProfile(me.Document):
-    ROLE_CHOICES = ('visually_impaired', 'child','elderly')
-    
-    user_id = me.ReferenceField(User, required=True, unique=True, reverse_delete_rule=me.CASCADE)
+    ROLE_CHOICES = ('visually_impaired', 'child', 'elderly')
+
+    user_id = me.ReferenceField(
+        User, required=True, unique=True, reverse_delete_rule=me.CASCADE)
     parent_id = me.ReferenceField(User, required=True)
-    profile_type = me.StringField(choices=ROLE_CHOICES, default='child', required=True)
+    profile_type = me.StringField(
+        choices=ROLE_CHOICES, default='child', required=True)
     age = me.IntField(min_value=1)
     tracking_enabled = me.BooleanField(default=True, required=True)
-    
+
     created_at = me.DateTimeField(default=timezone.now, required=True)
     updated_at = me.DateTimeField()
 
@@ -56,17 +62,21 @@ class DependentProfile(me.Document):
         ]
     }
 
+
 class UserRelationship(me.Document):
     # 'caregiver' is the one watching, 'dependent' is the one being watched
-    caregiver_id = me.ReferenceField(User, required=True, reverse_delete_rule=me.CASCADE)
-    dependent_id = me.ReferenceField(User, required=True, reverse_delete_rule=me.CASCADE)
-    relationship_type = me.StringField(choices=('parent', 'guardian', 'caregiver'), required=True)
-    
+    caregiver_id = me.ReferenceField(
+        User, required=True, reverse_delete_rule=me.CASCADE)
+    dependent_id = me.ReferenceField(
+        User, required=True, reverse_delete_rule=me.CASCADE)
+    relationship_type = me.StringField(
+        choices=('parent', 'guardian', 'caregiver'), required=True)
+
     # Permissions: Can this caregiver see location? Can they edit safe zones?
     can_track = me.BooleanField(default=True)
     can_manage_alerts = me.BooleanField(default=True)
 
     meta = {
-    'collection': 'user_relationships',
-    'indexes': [('caregiver_id', 'dependent_id')]
-}
+        'collection': 'user_relationships',
+        'indexes': [('caregiver_id', 'dependent_id')]
+    }

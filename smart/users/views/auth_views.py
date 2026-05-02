@@ -13,6 +13,7 @@ from users.models import User
 from users.serializers import RegisterSerializer, LoginSerializer
 from shared.tokens import get_tokens_for_user
 
+
 class RegisterView(APIView):
     permission_classes = [AllowAny]
 
@@ -32,6 +33,7 @@ class RegisterView(APIView):
                 **tokens
             }, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
 
 class LoginView(APIView):
     permission_classes = [AllowAny]
@@ -60,6 +62,7 @@ class LoginView(APIView):
             },
             **tokens
         })
+
 
 class GoogleAuthView(APIView):
     permission_classes = [AllowAny]
@@ -108,5 +111,6 @@ class GoogleAuthView(APIView):
             'role': user.role,
             'exp': datetime.utcnow() + timedelta(days=1),
         }
-        access_token = jwt.encode(payload, settings.SECRET_KEY, algorithm='HS256')
+        access_token = jwt.encode(
+            payload, settings.SECRET_KEY, algorithm='HS256')
         return redirect(f'http://127.0.0.1:8000/api/auth-test/?access={access_token}')

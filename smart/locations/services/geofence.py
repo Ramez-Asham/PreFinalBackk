@@ -1,6 +1,7 @@
 from locations.models import SafeZone
 import math
 
+
 def check_geofence(child_id, lng, lat):
     EARTH_RADIUS_METERS = 6378100.0
     zones = SafeZone.objects(dependent_id=child_id)

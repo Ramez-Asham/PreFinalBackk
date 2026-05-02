@@ -25,13 +25,13 @@ INSTALLED_APPS = [
     'rest_framework',
     'rest_framework_simplejwt',
 
-    # Your apps 
+    # Your apps
     'shared',
     'users',
     'locations',
     'emergency',
     'ai_features',
-    
+
 ]
 
 MIDDLEWARE = [
@@ -118,20 +118,18 @@ USE_TZ = True
 STATIC_URL = 'static/'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-GOOGLE_CLIENT_ID     = '486768143832-6ugm2qd44t0m6qe3o44c87p9sbgr5kln.apps.googleusercontent.com'
+GOOGLE_CLIENT_ID = '486768143832-6ugm2qd44t0m6qe3o44c87p9sbgr5kln.apps.googleusercontent.com'
 GOOGLE_CLIENT_SECRET = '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'
-
-
-
-
 
 
 # Only initialize if not already initialized
 # Only initialize if not already initialized
 if not firebase_admin._apps:
-    cred_path = os.getenv('FIREBASE_CREDENTIALS_PATH', 'firebase-credentials.json')
+    cred_path = os.getenv('FIREBASE_CREDENTIALS_PATH',
+                          'firebase-credentials.json')
     if os.path.exists(cred_path):
         cred = credentials.Certificate(cred_path)
         firebase_admin.initialize_app(cred)
     else:
-        print("[WARNING] Firebase credentials file not found. FCM notifications disabled.")
+        print(
+            "[WARNING] Firebase credentials file not found. FCM notifications disabled.")

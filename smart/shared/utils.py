@@ -1,5 +1,5 @@
-import firebase_admin
 from firebase_admin import messaging
+
 
 def send_push_notification(parent_id, title, body, data=None):
     """

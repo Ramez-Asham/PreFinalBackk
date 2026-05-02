@@ -1,6 +1,7 @@
 from django.contrib.auth.hashers import check_password
 from users.models import User
 
+
 class MongoAuthBackend:
     def authenticate(self, request, email=None, password=None, **kwargs):
         try:
