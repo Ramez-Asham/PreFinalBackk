@@ -47,6 +47,12 @@ class LoginView(APIView):
         password = serializer.validated_data['password']
         user = User.objects(email=email).first()
 
+        print(f"DEBUG LOGIN: Tried email='{email}'")
+        print(f"DEBUG LOGIN: Found user? {user is not None}")
+        if user:
+            is_valid_pwd = check_password(password, user.password)
+            print(f"DEBUG LOGIN: Password valid? {is_valid_pwd}")
+
         if not user or not check_password(password, user.password):
             return Response({'error': 'Invalid email or password.'}, status=status.HTTP_401_UNAUTHORIZED)
 
