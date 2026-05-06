@@ -5,7 +5,8 @@ from django.http import Http404
 
 from locations.models import SafeZone
 from locations.serializers import SafeZoneSerializer, LinkChildSerializer
-from shared.permissions import IsParent
+from rest_framework.permissions import IsAuthenticated
+from shared.permissions import IsParent, IsParentOrAdmin
 from users.models import User, DependentProfile, UserRelationship
 
 
@@ -17,7 +18,7 @@ class SafeZoneView(APIView):
     POST, GET, DELETE operations for SafeZones.
     Protected by IsParent permission.
     """
-    permission_classes = [IsParent]
+    permission_classes = [IsParentOrAdmin]
 
     def post(self, request):
         serializer = SafeZoneSerializer(data=request.data)
@@ -63,8 +64,26 @@ class SafeZoneView(APIView):
 
 
 
+class LinkedChildrenView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        dependent_users = User.objects(email__in=request.user.linked_dependents)
+        children_data = []
+        for child in dependent_users:
+            profile = DependentProfile.objects(user_id=child, parent_id=request.user).first()
+            children_data.append({
+                'id': str(child.id),
+                'email': child.email,
+                'name': child.full_name,
+                'role': child.role,
+                'tracking_enabled': profile.tracking_enabled if profile else False,
+            })
+        return Response(children_data, status=status.HTTP_200_OK)
+
+
 class LinkChildView(APIView):
-    permission_classes = [IsParent]
+    permission_classes = [IsAuthenticated]
 
     def post(self, request):
         serializer = LinkChildSerializer(data=request.data)
