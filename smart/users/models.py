@@ -28,7 +28,7 @@ class User(me.Document):
         return True
 
     meta = {
-
+        'strict': False ,
         'collection': 'users',
         'indexes': [
             {'fields': ['email'], 'unique': True, 'sparse': True},
