@@ -16,9 +16,10 @@ class User(me.Document):
     phone_number = me.StringField()
     is_active = me.BooleanField(default=True)
 
-    # Relationships
-    emergency_contacts = me.ListField(me.ReferenceField('self'))
-    linked_dependents = me.ListField(me.ReferenceField('self'))
+    # Relationships (by email, not ID)
+    emergency_contacts = me.ListField(me.EmailField())  # List of email addresses
+    linked_dependents = me.ListField(me.EmailField())  # List of dependent emails
+    linked_parents = me.ListField(me.EmailField())  # List of parent emails
 
     created_at = me.DateTimeField(default=timezone.now, required=True)
     updated_at = me.DateTimeField()

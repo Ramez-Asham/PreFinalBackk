@@ -11,19 +11,28 @@ class EmergencyAlertView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        """POST /api/emergency/ — trigger a manual SOS alert"""
+
         data = request.data
-        parent_id = data.get('parent_id')
+        parent_email = data.get('parent_email')
         message = data.get('message', 'Emergency Alert triggered!')
         location = data.get('location')  # must be [longitude, latitude]
 
-        if not parent_id or not location:
+        # If no parent_email provided, use first linked parent
+        if not parent_email and request.user.linked_parents:
+            parent_email = request.user.linked_parents[0]
+        
+        if not parent_email or not location:
             return Response(
-                {"error": "parent_id and location [lon, lat] are required."},
+                {"error": "parent_email and location [lon, lat] are required, or link to a parent first."},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        alert = Incident(user_id=request.user, parent_id=parent_id,
+        parent = User.objects(email=parent_email.lower()).first()
+        if not parent:
+            return Response({"error": "Parent with that email not found."},
+                            status=status.HTTP_404_NOT_FOUND)
+
+        alert = Incident(user_id=request.user, parent_id=parent,
                          message=message,
                          location=location,
                          status='active'
@@ -31,7 +40,7 @@ class EmergencyAlertView(APIView):
         alert.save()
 
         send_push_notification(
-            parent_id=parent_id,
+            parent_id=parent.id,
             title="Emergency Alert!",
             body=message,
             data={
@@ -52,9 +61,10 @@ class EmergencyHistoryView(APIView):
 
     def get(self, request):
         if request.user.role == 'parent':
-            child_ids = [dep.id for dep in request.user.linked_dependents]
+            # Get incidents for all linked dependents
+            dependent_users = User.objects(email__in=request.user.linked_dependents)
             incidents = Incident.objects(
-                user_id__in=child_ids).order_by('-created_at')
+                user_id__in=dependent_users).order_by('-created_at')
         else:
             incidents = Incident.objects(
                 user_id=request.user).order_by('-created_at')

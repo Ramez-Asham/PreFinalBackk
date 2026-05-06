@@ -6,7 +6,7 @@ from emergency.services.alert_service import check_geofence_and_alert
 
 
 class SimulateLocationView(APIView):
-    """POST /api/emergency/simulate-location/ — for testing geofence without a real phone"""
+
 
     def post(self, request):
         child_id = request.data.get('child_id')

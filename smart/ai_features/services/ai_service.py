@@ -62,7 +62,7 @@ def evaluate_ai_emergency(description, threat_level, user_id):
     user = User.objects(id=user_id).first()
     parent_id = None
     if user:
-        parents = User.objects(linked_dependents=user.id)
+        parents = User.objects(linked_dependents=user.email)
         parent_id = str(parents[0].id) if parents else None
 
     if not latest_log or not parent_id:

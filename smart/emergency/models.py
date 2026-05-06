@@ -10,7 +10,6 @@ class Incident(me.Document):
     user_id = me.ReferenceField(
         User, required=True, reverse_delete_rule=me.CASCADE)
     parent_id = me.ReferenceField(User)
-    message = me.StringField()
     location = me.PointField()  # GeoJSON snapshot
 
     type = me.StringField(choices=TYPE_CHOICES, default='manual')

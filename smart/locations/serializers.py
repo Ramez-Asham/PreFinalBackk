@@ -38,7 +38,7 @@ class LocationUpdateSerializer(serializers.Serializer):
 
 class SafeZoneSerializer(serializers.Serializer):
     id = serializers.CharField(read_only=True)
-    dependent_id = serializers.CharField()
+    dependent_email = serializers.EmailField()
     lng = serializers.FloatField(write_only=True)
     lat = serializers.FloatField(write_only=True)
     radius = serializers.IntegerField(min_value=50)
@@ -53,12 +53,12 @@ class SafeZoneSerializer(serializers.Serializer):
     def create(self, validated_data):
         lng = validated_data.pop('lng')
         lat = validated_data.pop('lat')
-        dep_id = validated_data.pop('dependent_id')
+        dependent_email = validated_data.pop('dependent_email').lower()
 
-        dependent = User.objects(id=dep_id).first()
+        dependent = User.objects(email=dependent_email).first()
         if not dependent:
             raise serializers.ValidationError(
-                {"dependent_id": "Dependent not found."})
+                {"dependent_email": "User with that email not found."})
 
         point = {'type': 'Point', 'coordinates': [lng, lat]}
         zone = SafeZone(dependent_id=dependent, center=point, **validated_data)
@@ -66,10 +66,10 @@ class SafeZoneSerializer(serializers.Serializer):
 
 
 class LinkChildSerializer(serializers.Serializer):
-    child_id = serializers.CharField()
+    dependent_email = serializers.EmailField()
 
-    def validate_child_id(self, value):
-        child = User.objects(id=value, role='child').first()
-        if not child:
-            raise serializers.ValidationError("Valid child user not found.")
-        return value
+    def validate_dependent_email(self, value):
+        user = User.objects(email=value.lower()).first()
+        if not user:
+            raise serializers.ValidationError("User with that email not found.")
+        return value.lower()

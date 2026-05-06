@@ -37,7 +37,7 @@ class LocationUpdateView(APIView):
             # If child transitioned from safe to unsafe, trigger alert
             if was_safe and not is_safe:
                 from shared.utils import send_push_notification
-                parents = User.objects(linked_dependents=request.user.id)
+                parents = User.objects(linked_dependents=request.user.email)
                 child_name = request.user.full_name or "Your child"
 
                 for parent in parents:
@@ -68,7 +68,7 @@ class LocationRetrieveView(APIView):
     def get(self, request, child_id):
         if request.user.role == 'parent':
             child_ref = User.objects(id=child_id).first()
-            if not child_ref or child_ref not in request.user.linked_dependents:
+            if not child_ref or child_ref.email not in request.user.linked_dependents:
                 return Response({"error": "Unauthorized to view this child's location."},
                                 status=status.HTTP_403_FORBIDDEN)
 

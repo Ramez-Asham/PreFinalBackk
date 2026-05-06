@@ -37,11 +37,13 @@ class RegisterSerializer(serializers.Serializer):
         choices=User.ROLE_CHOICES, default='visually_impaired')
 
     def validate_email(self, value):
+        value = value.strip().lower()
         if User.objects(email=value).first():
             raise serializers.ValidationError("Email already exists.")
         return value
 
     def create(self, validated_data):
+        validated_data['email'] = validated_data['email'].strip().lower()
         validated_data['password'] = make_password(validated_data['password'])
         try:
             user = User(**validated_data)

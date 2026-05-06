@@ -19,11 +19,10 @@ class SafeZoneView(APIView):
     def post(self, request):
         serializer = SafeZoneSerializer(data=request.data)
         if serializer.is_valid():
-            dep_id = request.data.get('dependent_id')
-            child_ref = User.objects(id=dep_id).first()
-
-            if not child_ref or child_ref not in request.user.linked_dependents:
-                return Response({"error": "Unauthorized to create zone for this child."},
+            dependent_email = serializer.validated_data.get('dependent_email').lower()
+            
+            if dependent_email not in request.user.linked_dependents:
+                return Response({"error": "Unauthorized to create zone for this dependent."},
                                 status=status.HTTP_403_FORBIDDEN)
 
             zone = serializer.save()
@@ -33,8 +32,9 @@ class SafeZoneView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     def get(self, request):
-        child_refs = request.user.linked_dependents
-        zones = SafeZone.objects(dependent_id__in=child_refs)
+        # Get dependent users by email
+        dependent_users = User.objects(email__in=request.user.linked_dependents)
+        zones = SafeZone.objects(dependent_id__in=dependent_users)
         serializer = SafeZoneSerializer(zones, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -46,8 +46,9 @@ class SafeZoneView(APIView):
         if not zone:
             raise Http404("Safe zone not found")
 
-        child_ref = zone.dependent_id
-        if child_ref not in request.user.linked_dependents:
+        # Check if the dependent's email is in linked_dependents
+        dependent_email = zone.dependent_id.email
+        if dependent_email not in request.user.linked_dependents:
             return Response({"error": "Unauthorized to delete this zone."},
                             status=status.HTTP_403_FORBIDDEN)
 
@@ -65,16 +66,25 @@ class LinkChildView(APIView):
     def post(self, request):
         serializer = LinkChildSerializer(data=request.data)
         if serializer.is_valid():
-            child_id = serializer.validated_data['child_id']
-            child = User.objects(id=child_id).first()
+            dependent_email = serializer.validated_data['dependent_email'].lower()
+            child = User.objects(email=dependent_email).first()
 
-            if child in request.user.linked_dependents:
-                return Response({"error": "Child is already linked to this parent."},
+            if not child:
+                return Response({"error": "User with that email not found."},
+                                status=status.HTTP_404_NOT_FOUND)
+
+            if dependent_email in request.user.linked_dependents:
+                return Response({"error": "This dependent is already linked to you."},
                                 status=status.HTTP_400_BAD_REQUEST)
 
-            request.user.linked_dependents.append(child)
+            # Link parent -> dependent
+            request.user.linked_dependents.append(dependent_email)
             request.user.save()
+            
+            # Link dependent -> parent (back-reference)
+            child.linked_parents.append(request.user.email)
+            child.save()
 
-            return Response({"message": "Child successfully linked."}, status=status.HTTP_200_OK)
+            return Response({"message": "Dependent successfully linked."}, status=status.HTTP_200_OK)
 
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
