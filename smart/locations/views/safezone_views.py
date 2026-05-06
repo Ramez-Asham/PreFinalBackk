@@ -22,9 +22,10 @@ class SafeZoneView(APIView):
     def post(self, request):
         serializer = SafeZoneSerializer(data=request.data)
         if serializer.is_valid():
-            dependent_email = serializer.validated_data.get('dependent_email').lower()
-            
-            if dependent_email not in request.user.linked_dependents:
+            dependent_id = serializer.validated_data.get('dependent_id')
+            dependent = User.objects(id=dependent_id).first()
+
+            if not dependent or dependent.email not in request.user.linked_dependents:
                 return Response({"error": "Unauthorized to create zone for this dependent."},
                                 status=status.HTTP_403_FORBIDDEN)
 

@@ -38,7 +38,7 @@ class LocationUpdateSerializer(serializers.Serializer):
 
 class SafeZoneSerializer(serializers.Serializer):
     id = serializers.CharField(read_only=True)
-    dependent_email = serializers.EmailField()
+    dependent_id = serializers.CharField(write_only=True)
     lng = serializers.FloatField(write_only=True)
     lat = serializers.FloatField(write_only=True)
     radius = serializers.IntegerField(min_value=50)
@@ -53,12 +53,12 @@ class SafeZoneSerializer(serializers.Serializer):
     def create(self, validated_data):
         lng = validated_data.pop('lng')
         lat = validated_data.pop('lat')
-        dependent_email = validated_data.pop('dependent_email').lower()
+        dependent_id = validated_data.pop('dependent_id')
 
-        dependent = User.objects(email=dependent_email).first()
+        dependent = User.objects(id=dependent_id).first()
         if not dependent:
             raise serializers.ValidationError(
-                {"dependent_email": "User with that email not found."})
+                {"dependent_id": "User with that ID not found."})
 
         point = {'type': 'Point', 'coordinates': [lng, lat]}
         zone = SafeZone(dependent_id=dependent, center=point, **validated_data)
