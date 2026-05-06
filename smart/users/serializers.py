@@ -32,6 +32,7 @@ class RegisterSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=150)
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True)
+    phone_number = serializers.CharField(required=False, allow_blank=True, default='')
     role = serializers.ChoiceField(
         choices=User.ROLE_CHOICES, default='visually_impaired')
 
@@ -42,7 +43,14 @@ class RegisterSerializer(serializers.Serializer):
 
     def create(self, validated_data):
         validated_data['password'] = make_password(validated_data['password'])
-        return User(**validated_data).save()
+        try:
+            user = User(**validated_data)
+            user.save()
+            print(f"[REGISTER OK] Saved user: {user.id} / {user.email}")
+            return user
+        except Exception as e:
+            print(f"[REGISTER DB ERROR] {type(e).__name__}: {e}")
+            raise
 
 
 class LoginSerializer(serializers.Serializer):

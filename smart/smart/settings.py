@@ -23,6 +23,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
 
     # Third party
+    'corsheaders',
     'rest_framework',
     'rest_framework_simplejwt',
     'corsheaders',
@@ -39,6 +40,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -148,6 +150,5 @@ if not firebase_admin._apps:
         print(
             "[WARNING] Firebase credentials file not found. FCM notifications disabled.")
 
-# python manage.py runserver 0.0.0.0:8000
-
-CORS_ALLOW_ALL_ORIGINS = True
+# ── CORS ──
+CORS_ALLOW_ALL_ORIGINS = True  # Restrict in production

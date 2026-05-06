@@ -32,6 +32,7 @@ class RegisterView(APIView):
                 },
                 **tokens
             }, status=status.HTTP_201_CREATED)
+        print("[REGISTER 400]", serializer.errors)   # ← remove after debugging
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
