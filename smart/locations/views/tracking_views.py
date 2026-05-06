@@ -9,12 +9,9 @@ from shared.permissions import IsChild, IsParentOrAdmin
 from locations.services.geofence import check_geofence
 
 
+from locations.services.geofence import check_geofence, trigger_geofence_alert
+
 class LocationUpdateView(APIView):
-    """
-    POST /api/location/update/
-    Only accessible by users with IsChild permission.
-    Accepts coordinates and saves to LocationLog.
-    """
     permission_classes = [IsChild]
 
     def post(self, request):
@@ -22,40 +19,38 @@ class LocationUpdateView(APIView):
         if serializer.is_valid():
             lng = serializer.validated_data['lng']
             lat = serializer.validated_data['lat']
+
             is_safe = check_geofence(request.user.id, lng, lat)
 
-            # Check previous state to avoid spamming alerts
+            # Check previous state
             previous_log = LocationLog.objects(
-                user_id=request.user.id).order_by('-timestamp').first()
+                user_id=request.user).order_by('-timestamp').first()
             was_safe = previous_log.is_safe if previous_log else True
 
-            point = {'type': 'Point', 'coordinates': [lng, lat]}
-            log = LocationLog(user_id=request.user.id,
-                              point=point, is_safe=is_safe)
+            # Save location
+            log = LocationLog(
+                user_id = request.user,   # ← pass object not ID
+                point   = {'type': 'Point', 'coordinates': [lng, lat]},
+                is_safe = is_safe
+            )
             log.save()
 
-            # If child transitioned from safe to unsafe, trigger alert
+            # Trigger alert only when transitioning safe → unsafe
+            incident = None
             if was_safe and not is_safe:
-                from shared.utils import send_push_notification
-                parents = User.objects(linked_dependents=request.user.email)
-                child_name = request.user.full_name or "Your child"
+                incident = trigger_geofence_alert(request.user, lng, lat)
 
-                for parent in parents:
-                    send_push_notification(
-                        parent_id=str(parent.id),
-                        title="Safe Zone Alert",
-                        body=f"{child_name} has left the safe zone!",
-                        data={"type": "safe_zone_alert",
-                              "child_id": str(request.user.id)}
-                    )
+            response = {
+                'message':  'Location updated.',
+                'is_safe':  is_safe,
+            }
+            if incident:
+                response['alert'] = 'Geofence alert triggered!'
+                response['incident_id'] = str(incident.id)
 
-            return Response({
-                "message": "Location updated successfully.",
-                "is_safe": is_safe
-            }, status=status.HTTP_201_CREATED)
+            return Response(response, status=status.HTTP_201_CREATED)
 
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
 
 class LocationRetrieveView(APIView):
     """

@@ -15,7 +15,6 @@ class EmergencyAlertView(APIView):
 
         data = request.data
         parent_email = data.get('parent_email')
-        message = data.get('message', 'Emergency Alert triggered!')
         location = data.get('location')  # must be [longitude, latitude]
 
         print(f"[EMERGENCY] Request data: parent_email={parent_email}, location={location}, linked_parents={request.user.linked_parents}")
@@ -38,7 +37,6 @@ class EmergencyAlertView(APIView):
                             status=status.HTTP_404_NOT_FOUND)
 
         alert = Incident(user_id=request.user, parent_id=parent,
-                         message=message,
                          location=location,
                          status='active'
                          )
@@ -47,7 +45,6 @@ class EmergencyAlertView(APIView):
         send_push_notification(
             parent_id=parent.id,
             title="Emergency Alert!",
-            body=message,
             data={
                 "alert_id": str(alert.id),
                 "lat": str(location[1]),

@@ -1,31 +1,86 @@
-from locations.models import SafeZone
-import math
+from locations.models import SafeZone, LocationLog
+from users.models import User
+from emergency.models import Incident
+from shared.utils import send_push_notification
+from django.utils import timezone
 
 
-def check_geofence(child_id, lng, lat):
-    EARTH_RADIUS_METERS = 6378100.0
-    zones = SafeZone.objects(dependent_id=child_id)
+def check_geofence(user_id, lng, lat):
+    """
+    Check if user is inside ANY of their safe zones.
+    Returns True if safe, False if outside.
+    """
+    user = User.objects(id=user_id).first()
+    if not user:
+        return True  # no user = assume safe
 
-    if not zones:
-        return True  # no zones defined = consider safe
+    # get all safe zones for this child
+    safe_zones = SafeZone.objects(dependent_id=user)
 
-    for zone in zones:
-        zone_coords = zone.center['coordinates']  # [lng, lat]
-        zone_lng = zone_coords[0]
-        zone_lat = zone_coords[1]
+    if not safe_zones:
+        return True  # no zones defined = assume safe
 
-        # Haversine formula — calculates real distance in meters
-        d_lat = math.radians(lat - zone_lat)
-        d_lng = math.radians(lng - zone_lng)
+    for zone in safe_zones:
+        center_coords = zone.center.get('coordinates', [])
+        if not center_coords:
+            continue
 
-        a = (math.sin(d_lat / 2) ** 2 +
-             math.cos(math.radians(zone_lat)) *
-             math.cos(math.radians(lat)) *
-             math.sin(d_lng / 2) ** 2)
+        zone_lng, zone_lat = center_coords[0], center_coords[1]
+        distance = haversine(lng, lat, zone_lng, zone_lat)
 
-        distance_meters = 2 * EARTH_RADIUS_METERS * math.asin(math.sqrt(a))
+        if distance <= zone.radius:
+            return True  # inside at least one zone
 
-        if distance_meters <= zone.radius:
-            return True  # inside this zone = safe
+    return False  # outside all zones
 
-    return False  # outside all zones = not safe
+
+def haversine(lng1, lat1, lng2, lat2):
+    """
+    Calculate distance in meters between two GPS points.
+    """
+    from math import radians, sin, cos, sqrt, atan2
+
+    R = 6371000  # Earth radius in meters
+
+    lat1, lat2 = radians(lat1), radians(lat2)
+    dlat = radians(lat2 - lat1)
+    dlng = radians(lng2 - lng1)
+
+    a = sin(dlat/2)**2 + cos(lat1) * cos(lat2) * sin(dlng/2)**2
+    c = 2 * atan2(sqrt(a), sqrt(1-a))
+
+    return R * c
+
+
+def trigger_geofence_alert(user, lng, lat):
+    """
+    Called when child exits safe zone.
+    Creates an Incident and notifies all linked parents.
+    """
+    # Create incident
+    incident = Incident(
+        user_id      = user,
+        location     = {'type': 'Point', 'coordinates': [lng, lat]},
+        type         = 'geofence',
+        ai_perception = f'{user.full_name} has left the safe zone.',
+        status       = 'active',
+    )
+    incident.save()
+
+    # Notify all linked parents
+    parents = User.objects(linked_dependents=user.email)
+    for parent in parents:
+        send_push_notification(
+            parent_id = str(parent.id),
+            title     = '⚠️ Safe Zone Alert!',
+            body      = f'{user.full_name or "Your child"} has left the safe zone!',
+            data      = {
+                'type':       'geofence_alert',
+                'child_id':   str(user.id),
+                'incident_id': str(incident.id),
+                'lat':        str(lat),
+                'lon':        str(lng),
+            }
+        )
+
+    return incident
