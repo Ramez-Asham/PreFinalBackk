@@ -8,5 +8,5 @@ urlpatterns = [
          LocationRetrieveView.as_view(), name='location-retrieve'),
     path('safezone/', SafeZoneView.as_view(), name='safezone'),
     path('safezone/<str:zone_id>/', SafeZoneView.as_view(), name='safezone-delete'),
-    path('link-child/', LinkChildView.as_view(), name='link-child'),
+    path('linked-children/', LinkChildView.as_view(), name='link-children'),
 ]
