@@ -72,8 +72,8 @@ class LocationRetrieveView(APIView):
                 return Response({"error": "Unauthorized to view this child's location."},
                                 status=status.HTTP_403_FORBIDDEN)
 
-        latest_log = LocationLog.objects(
-            user_id=child_id).order_by('-timestamp').first()
+        child = User.objects(id=child_id).first()
+        latest_log = LocationLog.objects(user_id=child).order_by('-timestamp').first()
 
         if not latest_log:
             return Response({"error": "No location data found for this child."},

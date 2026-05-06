@@ -4,6 +4,7 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 
 from emergency.models import Incident
+from users.models import User
 from shared.utils import send_push_notification
 
 
@@ -17,13 +18,17 @@ class EmergencyAlertView(APIView):
         message = data.get('message', 'Emergency Alert triggered!')
         location = data.get('location')  # must be [longitude, latitude]
 
+        print(f"[EMERGENCY] Request data: parent_email={parent_email}, location={location}, linked_parents={request.user.linked_parents}")
+
         # If no parent_email provided, use first linked parent
         if not parent_email and request.user.linked_parents:
             parent_email = request.user.linked_parents[0]
         
         if not parent_email or not location:
+            error_msg = "parent_email and location [lon, lat] are required, or link to a parent first."
+            print(f"[EMERGENCY] Bad request: {error_msg}")
             return Response(
-                {"error": "parent_email and location [lon, lat] are required, or link to a parent first."},
+                {"error": error_msg},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
