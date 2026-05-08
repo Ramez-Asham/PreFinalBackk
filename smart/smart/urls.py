@@ -7,4 +7,5 @@ urlpatterns = [
     path('locations/', include('locations.urls')),
     path('emergency/', include('emergency.urls')),
     path('ai/', include('ai_features.urls')),
+    path('notifications/', include('shared.urls')), # Django crashes if 'shared/urls.py' is missing
 ]
