@@ -2,12 +2,15 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from django.http import Http404
+import logging
 
 from locations.models import SafeZone
 from locations.serializers import SafeZoneSerializer, LinkChildSerializer
 from rest_framework.permissions import IsAuthenticated
 from shared.permissions import IsParent, IsParentOrAdmin
 from users.models import User, DependentProfile, UserRelationship
+
+logger = logging.getLogger(__name__)
 
 
 
@@ -37,11 +40,39 @@ class SafeZoneView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     def get(self, request):
-        # Get dependent users by email
-        dependent_users = User.objects(email__in=request.user.linked_dependents)
-        zones = SafeZone.objects(dependent_id__in=dependent_users)
+        child_id = request.query_params.get('child_id')
+
+        if child_id:
+            dependent = User.objects(id=child_id).first()
+            if not dependent or dependent.email not in request.user.linked_dependents:
+                return Response([], status=status.HTTP_200_OK)
+            zones = SafeZone.objects(dependent_id=dependent)
+        else:
+            dependents = User.objects(email__in=request.user.linked_dependents)
+            zones = SafeZone.objects(dependent_id__in=dependents)
+
         serializer = SafeZoneSerializer(zones, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def put(self, request, zone_id=None):
+        if not zone_id:
+            return Response({"error": "Zone ID is required"}, status=status.HTTP_400_BAD_REQUEST)
+
+        zone = SafeZone.objects(id=zone_id).first()
+        if not zone:
+            raise Http404("Safe zone not found")
+
+        dependent_email = zone.dependent_id.email
+        if dependent_email not in request.user.linked_dependents:
+            return Response({"error": "Unauthorized to update this zone."},
+                            status=status.HTTP_403_FORBIDDEN)
+
+        serializer = SafeZoneSerializer(zone, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            return Response({"message": "Safe zone updated", "zone_id": str(zone.id)},
+                            status=status.HTTP_200_OK)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     def delete(self, request, zone_id=None):
         if not zone_id:
@@ -58,7 +89,7 @@ class SafeZoneView(APIView):
                             status=status.HTTP_403_FORBIDDEN)
 
         zone.delete()
-        return Response({"message": "Safe zone deleted"}, status=status.HTTP_204_NO_CONTENT)
+        return Response({"message": "Safe zone deleted"}, status=status.HTTP_200_OK)
 
 
 
@@ -86,8 +117,10 @@ class LinkChildView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        logger.info(f"LinkChildView.post called with data: {request.data}")
         serializer = LinkChildSerializer(data=request.data)
         if not serializer.is_valid():
+            logger.error(f"Serializer validation failed: {serializer.errors}")
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
         dependent_email = serializer.validated_data['dependent_email'].lower()

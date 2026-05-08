@@ -45,7 +45,7 @@ class DependentProfile(me.Document):
     ROLE_CHOICES = ('visually_impaired', 'child', 'elderly')
 
     user_id = me.ReferenceField(
-        User, required=True, unique=True, reverse_delete_rule=me.CASCADE)
+        User, required=True, reverse_delete_rule=me.CASCADE)
     parent_id = me.ReferenceField(User, required=True)
     profile_type = me.StringField(
         choices=ROLE_CHOICES, default='child', required=True)
@@ -58,6 +58,7 @@ class DependentProfile(me.Document):
     meta = {
         'collection': 'dependent_profiles',
         'indexes': [
+            {'fields': ['user_id', 'parent_id'], 'unique': True},
             'user_id',
             'parent_id'
         ]

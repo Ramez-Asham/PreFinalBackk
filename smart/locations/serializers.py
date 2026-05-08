@@ -46,9 +46,27 @@ class SafeZoneSerializer(serializers.Serializer):
     created_at = serializers.DateTimeField(read_only=True)
 
     coordinates = serializers.SerializerMethodField(read_only=True)
+    latitude = serializers.SerializerMethodField(read_only=True)
+    longitude = serializers.SerializerMethodField(read_only=True)
+    name = serializers.SerializerMethodField(read_only=True)
+    child_id = serializers.SerializerMethodField(read_only=True)
 
     def get_coordinates(self, obj):
         return obj.center.get('coordinates', []) if isinstance(obj.center, dict) else obj.center
+
+    def get_latitude(self, obj):
+        coords = obj.center.get('coordinates', []) if isinstance(obj.center, dict) else obj.center
+        return coords[1] if len(coords) > 1 else None
+
+    def get_longitude(self, obj):
+        coords = obj.center.get('coordinates', []) if isinstance(obj.center, dict) else obj.center
+        return coords[0] if len(coords) > 0 else None
+
+    def get_name(self, obj):
+        return obj.zone_name
+
+    def get_child_id(self, obj):
+        return str(obj.dependent_id.id) if obj.dependent_id else None
 
     def create(self, validated_data):
         lng = validated_data.pop('lng')
@@ -64,12 +82,27 @@ class SafeZoneSerializer(serializers.Serializer):
         zone = SafeZone(dependent_id=dependent, center=point, **validated_data)
         return zone.save()
 
+    def update(self, instance, validated_data):
+        if 'lng' in validated_data and 'lat' in validated_data:
+            lng = validated_data.pop('lng')
+            lat = validated_data.pop('lat')
+            instance.center = {'type': 'Point', 'coordinates': [lng, lat]}
+
+        if 'dependent_id' in validated_data:
+            dependent_id = validated_data.pop('dependent_id')
+            dependent = User.objects(id=dependent_id).first()
+            if not dependent:
+                raise serializers.ValidationError(
+                    {"dependent_id": "User with that ID not found."})
+            instance.dependent_id = dependent
+
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        return instance.save()
+
 
 class LinkChildSerializer(serializers.Serializer):
     dependent_email = serializers.EmailField()
 
     def validate_dependent_email(self, value):
-        user = User.objects(email=value.lower()).first()
-        if not user:
-            raise serializers.ValidationError("User with that email not found.")
         return value.lower()

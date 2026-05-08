@@ -2,13 +2,10 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 
-from locations.models import LocationLog
+from locations.models import LocationLog, SafeZone
 from users.models import User
-from locations.serializers import LocationUpdateSerializer
+from locations.serializers import LocationUpdateSerializer, SafeZoneSerializer
 from shared.permissions import IsChild, IsParentOrAdmin
-from locations.services.geofence import check_geofence
-
-
 from locations.services.geofence import check_geofence, trigger_geofence_alert
 
 class LocationUpdateView(APIView):
@@ -56,28 +53,43 @@ class LocationRetrieveView(APIView):
     """
     GET /api/location/child/<str:child_id>/
     Only accessible by IsParentOrAdmin.
-    Verifies parent owns the child before returning the latest GeoPoint.
+    Verifies parent owns the child before returning the latest GeoPoint
+    and the child's SafeZones. Returns 200 even if no location data exists yet.
     """
     permission_classes = [IsParentOrAdmin]
 
     def get(self, request, child_id):
+        child = User.objects(id=child_id).first()
+        if not child:
+            return Response({"error": "Child not found."},
+                            status=status.HTTP_404_NOT_FOUND)
+
         if request.user.role == 'parent':
-            child_ref = User.objects(id=child_id).first()
-            if not child_ref or child_ref.email not in request.user.linked_dependents:
+            if child.email not in request.user.linked_dependents:
                 return Response({"error": "Unauthorized to view this child's location."},
                                 status=status.HTTP_403_FORBIDDEN)
 
-        child = User.objects(id=child_id).first()
         latest_log = LocationLog.objects(user_id=child).order_by('-timestamp').first()
 
+        zones = SafeZone.objects(dependent_id=child)
+        zones_data = SafeZoneSerializer(zones, many=True).data
+
         if not latest_log:
-            return Response({"error": "No location data found for this child."},
-                            status=status.HTTP_404_NOT_FOUND)
+            return Response({
+                "child_id": child_id,
+                "child_name": child.full_name,
+                "timestamp": None,
+                "lng": None,
+                "lat": None,
+                "safe_zones": zones_data,
+            }, status=status.HTTP_200_OK)
 
         coords = latest_log.point.get('coordinates', [])
         return Response({
             "child_id": child_id,
+            "child_name": child.full_name,
             "timestamp": latest_log.timestamp,
             "lng": coords[0] if len(coords) > 0 else None,
-            "lat": coords[1] if len(coords) > 1 else None
+            "lat": coords[1] if len(coords) > 1 else None,
+            "safe_zones": zones_data,
         }, status=status.HTTP_200_OK)
