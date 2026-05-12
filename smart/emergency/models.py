@@ -4,22 +4,23 @@ from users.models import User
 
 
 class Incident(me.Document):
-    TYPE_CHOICES = ('manual', 'automatic', 'geofence')
-    STATUS_CHOICES = ('pending', 'sent', 'resolved', 'active')
+    STATUS_CHOICES = ('active', 'resolved')
 
+    # Who sent the alert and who receives it
     user_id = me.ReferenceField(
         User, required=True, reverse_delete_rule=me.CASCADE)
-    parent_id = me.ReferenceField(User)
-    location = me.PointField()  # GeoJSON snapshot
+    parent_id = me.ReferenceField(User, required=True)
 
-    type = me.StringField(choices=TYPE_CHOICES, default='manual')
-    ai_perception = me.StringField()
-    audio_action = me.StringField()
-    status = me.StringField(choices=STATUS_CHOICES,
-                            default='pending', required=True)
+    # GeoJSON Point snapshot at alert time — { type: "Point", coordinates: [lon, lat] }
+    location = me.PointField(required=True)
+
+    # Lifecycle
+    status = me.StringField(
+        choices=STATUS_CHOICES, default='active', required=True)
     created_at = me.DateTimeField(default=timezone.now, required=True)
+
+    # Resolution tracking
     resolved_by = me.ReferenceField(User)
-    resolution_notes = me.StringField()
     resolved_at = me.DateTimeField()
 
     meta = {
@@ -29,7 +30,6 @@ class Incident(me.Document):
             {'fields': ['user_id', '-created_at']},
             {'fields': ['parent_id', '-created_at']},
             'status',
-            {'fields': ['location'], 'sparse': True,
-                'cls': False}  # 2dsphere index
+            {'fields': ['location'], 'sparse': True, 'cls': False}  # 2dsphere
         ]
     }

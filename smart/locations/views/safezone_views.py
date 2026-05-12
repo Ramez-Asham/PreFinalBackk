@@ -7,7 +7,7 @@ import logging
 from locations.models import SafeZone
 from locations.serializers import SafeZoneSerializer, LinkChildSerializer
 from rest_framework.permissions import IsAuthenticated
-from shared.permissions import IsParent, IsParentOrAdmin
+from shared.permissions import IsParentOrAdmin
 from users.models import User, DependentProfile, UserRelationship
 
 logger = logging.getLogger(__name__)
@@ -45,7 +45,8 @@ class SafeZoneView(APIView):
         if child_id:
             dependent = User.objects(id=child_id).first()
             if not dependent or dependent.email not in request.user.linked_dependents:
-                return Response([], status=status.HTTP_200_OK)
+                return Response({"error": "Unauthorized to view zones for this dependent."},
+                                status=status.HTTP_403_FORBIDDEN)
             zones = SafeZone.objects(dependent_id=dependent)
         else:
             dependents = User.objects(email__in=request.user.linked_dependents)

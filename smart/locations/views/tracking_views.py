@@ -5,11 +5,12 @@ from rest_framework import status
 from locations.models import LocationLog, SafeZone
 from users.models import User
 from locations.serializers import LocationUpdateSerializer, SafeZoneSerializer
-from shared.permissions import IsChild, IsParentOrAdmin
+from shared.permissions import IsParentOrAdmin
+from rest_framework.permissions import IsAuthenticated
 from locations.services.geofence import check_geofence, trigger_geofence_alert
 
 class LocationUpdateView(APIView):
-    permission_classes = [IsChild]
+    permission_classes = [IsAuthenticated]
 
     def post(self, request):
         serializer = LocationUpdateSerializer(data=request.data)

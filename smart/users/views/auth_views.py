@@ -1,7 +1,7 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from django.contrib.auth.hashers import check_password
 from django.shortcuts import redirect
 from django.conf import settings
@@ -22,6 +22,9 @@ class RegisterView(APIView):
         if serializer.is_valid():
             user = serializer.save()
             tokens = get_tokens_for_user(user)
+            # Resolve linked_parents emails → User objects so frontend gets IDs
+            parent_emails = getattr(user, 'linked_parents', [])
+            parents = User.objects(email__in=parent_emails) if parent_emails else []
             return Response({
                 'message': 'User registered successfully.',
                 'user': {
@@ -29,6 +32,10 @@ class RegisterView(APIView):
                     'full_name': user.full_name,
                     'email': user.email,
                     'role': user.role,
+                    'linked_parents': [
+                        {'id': str(p.id), 'full_name': p.full_name, 'email': p.email}
+                        for p in parents
+                    ],
                 },
                 **tokens
             }, status=status.HTTP_201_CREATED)
@@ -59,6 +66,9 @@ class LoginView(APIView):
             return Response({'error': 'Invalid email or password.'}, status=status.HTTP_401_UNAUTHORIZED)
 
         tokens = get_tokens_for_user(user)
+        # Resolve linked_parents emails → User objects so frontend gets IDs
+        parent_emails = getattr(user, 'linked_parents', [])
+        parents = User.objects(email__in=parent_emails) if parent_emails else []
         return Response({
             'message': 'Login successful.',
             'user': {
@@ -67,6 +77,10 @@ class LoginView(APIView):
                 'email': user.email,
                 'role': user.role,
                 'avatar': user.avatar,
+                'linked_parents': [
+                    {'id': str(p.id), 'full_name': p.full_name, 'email': p.email}
+                    for p in parents
+                ],
             },
             **tokens
         })
@@ -84,7 +98,7 @@ class GoogleAuthView(APIView):
             'code': code,
             'client_id': settings.GOOGLE_CLIENT_ID,
             'client_secret': settings.GOOGLE_CLIENT_SECRET,
-            'redirect_uri': 'http://127.0.0.1:8000/api/auth/google/',
+            'redirect_uri': 'http://127.0.0.1:8000/users/auth/google/',
             'grant_type': 'authorization_code',
         })
         token_data = token_res.json()
@@ -121,4 +135,39 @@ class GoogleAuthView(APIView):
         }
         access_token = jwt.encode(
             payload, settings.SECRET_KEY, algorithm='HS256')
-        return redirect(f'http://127.0.0.1:8000/api/auth-test/?access={access_token}')
+        return redirect(f'http://127.0.0.1:8000/users/auth/callback/?access={access_token}')
+
+
+class MeParentsView(APIView):
+    """GET /users/me/parents/ — returns all linked parents for the logged-in child."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        parent_emails = getattr(request.user, 'linked_parents', [])
+        if not parent_emails:
+            return Response(
+                {'linked_parents': [], 'message': 'No parents linked to this account.'},
+                status=status.HTTP_200_OK
+            )
+        parents = User.objects(email__in=parent_emails)
+        return Response({
+            'linked_parents': [
+                {'id': str(p.id), 'full_name': p.full_name, 'email': p.email}
+                for p in parents
+            ]
+        }, status=status.HTTP_200_OK)
+
+class MeView(APIView):
+    """
+    GET /api/users/me/
+    Returns minimal user info specifically for the Welcome Page.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        return Response({
+            "id": str(user.id),
+            "full_name": user.full_name,
+            "role": user.role  # Useful if you want to say "Welcome, [Name] (Parent)"
+        }, status=status.HTTP_200_OK)

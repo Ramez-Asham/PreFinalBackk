@@ -231,8 +231,22 @@ DATABASES = {
 # ── MongoDB via MongoEngine (your actual app data) ──
 MONGO_USERNAME = os.getenv('MONGO_USERNAME', 'SMART')
 MONGO_PASSWORD = os.getenv('MONGO_PASSWORD', '')
-ATLAS_URI = f"mongodb+srv://{MONGO_USERNAME}:{MONGO_PASSWORD}@cluster0.z2ssmc7.mongodb.net/smart?appName=Cluster0"
-mongoengine.connect(host=ATLAS_URI)
+# Read full URI from .env if available, otherwise build it
+ATLAS_URI = os.getenv(
+    'ATLAS_URI',
+    f"mongodb+srv://{MONGO_USERNAME}:{MONGO_PASSWORD}@cluster0.z2ssmc7.mongodb.net/smart?appName=Cluster0"
+)
+
+try:
+    mongoengine.connect(
+        host=ATLAS_URI,
+        serverSelectionTimeoutMS=5000,   # fail fast instead of hanging 21 s
+        connectTimeoutMS=5000,
+    )
+    print("[INFO] MongoDB connected successfully.")
+except Exception as _mongo_err:
+    print(f"[WARNING] MongoDB connection failed at startup: {_mongo_err}")
+    print("[WARNING] The server will start but database operations will fail until MongoDB is reachable.")
 
 # Hard guard: prevent any other code from connecting to a different DB
 import mongoengine as _me

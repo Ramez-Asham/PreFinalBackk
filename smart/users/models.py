@@ -1,10 +1,14 @@
+from typing import ClassVar
 import mongoengine as me
+from mongoengine.queryset import QuerySet
 from django.utils import timezone
 
 # ── 1. USERS ─────────────────────────────────────────────
 
 
 class User(me.Document):
+    objects: ClassVar[QuerySet]
+
     ROLE_CHOICES = ('visually_impaired', 'child', 'parent', 'admin')
 
     full_name = me.StringField(max_length=150)
