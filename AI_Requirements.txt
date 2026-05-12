@@ -1,0 +1,14 @@
+# --- Backend Framework ---
+Django
+django-cors-headers
+
+# --- AI & OCR Engine ---
+paddlepaddle
+paddleocr
+opencv-python
+numpy<2.0.0
+
+# --- Text Processing ---
+# Needed for the RTL and logic cleanup in your SmartAidOCR class
+arabic-reshaper
+python-bidi

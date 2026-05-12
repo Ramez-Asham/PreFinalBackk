@@ -169,5 +169,5 @@ class MeView(APIView):
         return Response({
             "id": str(user.id),
             "full_name": user.full_name,
-            "role": user.role  # Useful if you want to say "Welcome, [Name] (Parent)"
+            "role": user.role,
         }, status=status.HTTP_200_OK)

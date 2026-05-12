@@ -1,99 +1,132 @@
-from cv2 import data
+# locations/views/tracking_views.py
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from ultralytics import data
 from rest_framework.permissions import IsAuthenticated
+
 from locations.models import LocationLog, SafeZone
 from users.models import User
 from locations.serializers import LocationUpdateSerializer, SafeZoneSerializer
 from shared.permissions import IsParentOrAdmin
-from rest_framework.permissions import IsAuthenticated
 from locations.services.geofence import check_geofence, trigger_geofence_alert
+from mongoengine.errors import ValidationError
+
 
 class LocationUpdateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
         serializer = LocationUpdateSerializer(data=request.data)
-        if serializer.is_valid():
-            data = serializer.validated_data
-            lng = data.get('lng')
-            lat = data.get('lat')
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-            is_safe = check_geofence(request.user.id, lng, lat)
+        lng = serializer.validated_data['lng']
+        lat = serializer.validated_data['lat']
 
-            # Check previous state
-            previous_log = LocationLog.objects(
-                user_id=request.user).order_by('-timestamp').first()
-            was_safe = previous_log.is_safe if previous_log else True
+        # Check geofence
+        try:
+            is_safe = check_geofence(str(request.user.id), lng, lat)
+        except Exception as e:
+            return Response({"error": f"Geofence check failed: {str(e)}"}, status=500)
 
-            # Save location
+        # Check previous state to avoid alert spam
+        previous_log = LocationLog.objects(
+            user_id=request.user
+        ).order_by('-timestamp').first()
+        was_safe = previous_log.is_safe if previous_log else True
+
+        # Save location log
+        try:
             log = LocationLog(
-                user_id = request.user,   # ← pass object not ID
-                point   = {'type': 'Point', 'coordinates': [lng, lat]},
-                is_safe = is_safe
+                user_id=request.user,
+                point={'type': 'Point', 'coordinates': [lng, lat]},
+                is_safe=is_safe
             )
             log.save()
+        except Exception as e:
+            return Response({"error": f"Failed to save location: {str(e)}"}, status=500)
 
-            # Trigger alert only when transitioning safe → unsafe
-            incident = None
-            if was_safe and not is_safe:
+        # Trigger alert only on safe → unsafe transition
+        incident = None
+        if was_safe and not is_safe:
+            try:
                 incident = trigger_geofence_alert(request.user, lng, lat)
+            except Exception as e:
+                # Don't fail the whole request if alert fails
+                print(f"[ALERT ERROR] {e}")
 
-            response = {
-                'message':  'Location updated.',
-                'is_safe':  is_safe,
-            }
-            if incident:
-                response['alert'] = 'Geofence alert triggered!'
-                response['incident_id'] = str(incident.id)
+        response_data = {
+            'message': 'Location updated.',
+            'is_safe': is_safe,
+        }
+        if incident:
+            response_data['alert'] = 'Geofence alert triggered!'
+            response_data['incident_id'] = str(incident.id)
 
-            return Response(response, status=status.HTTP_201_CREATED)
+        return Response(response_data, status=status.HTTP_201_CREATED)
 
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 class LocationRetrieveView(APIView):
     """
-    GET /api/location/child/<str:child_id>/
-    Only accessible by IsParentOrAdmin.
-    Verifies parent owns the child before returning the latest GeoPoint
-    and the child's SafeZones. Returns 200 even if no location data exists yet.
+    GET /locations/location/child/<child_id>/
+    Parent or Admin only. Verifies ownership before returning location.
     """
     permission_classes = [IsParentOrAdmin]
 
     def get(self, request, child_id):
-        child = User.objects(id=child_id).first()
-        if not child:
-            return Response({"error": "Child not found."},
-                            status=status.HTTP_404_NOT_FOUND)
+        # Resolve child
+        try:
+            child = User.objects(id=child_id).first()
+        except ValidationError:
+            return Response(
+                {"error": "Invalid child ID format."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
+        if not child:
+            return Response(
+                {"error": "Child not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        # Verify parent owns this child
         if request.user.role == 'parent':
             if child.email not in request.user.linked_dependents:
-                return Response({"error": "Unauthorized to view this child's location."},
-                                status=status.HTTP_403_FORBIDDEN)
+                return Response(
+                    {"error": "Unauthorized to view this child's location."},
+                    status=status.HTTP_403_FORBIDDEN
+                )
 
-        latest_log = LocationLog.objects(user_id=child).order_by('-timestamp').first()
+        # Get latest location
+        latest_log = LocationLog.objects(
+            user_id=child
+        ).order_by('-timestamp').first()
 
+        # Get safe zones for this child
         zones = SafeZone.objects(dependent_id=child)
         zones_data = SafeZoneSerializer(zones, many=True).data
 
+        # No location yet — still return 200 with nulls
         if not latest_log:
             return Response({
-                "child_id": child_id,
+                "child_id":   child_id,
                 "child_name": child.full_name,
-                "timestamp": None,
-                "lng": None,
-                "lat": None,
+                "timestamp":  None,
+                "lng":        None,
+                "lat":        None,
+                "is_safe":    None,
                 "safe_zones": zones_data,
             }, status=status.HTTP_200_OK)
 
-        coords = latest_log.point.get('coordinates', [])
+        coords = latest_log.point.get('coordinates', []) \
+            if isinstance(latest_log.point, dict) else []
+
         return Response({
-            "child_id": child_id,
+            "child_id":   child_id,
             "child_name": child.full_name,
-            "timestamp": latest_log.timestamp,
-            "lng": coords[0] if len(coords) > 0 else None,
-            "lat": coords[1] if len(coords) > 1 else None,
+            "timestamp":  latest_log.timestamp.isoformat(),   # ← string for frontend
+            "lng":        coords[0] if len(coords) > 0 else None,
+            "lat":        coords[1] if len(coords) > 1 else None,
+            "is_safe":    latest_log.is_safe,
             "safe_zones": zones_data,
         }, status=status.HTTP_200_OK)

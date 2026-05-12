@@ -57,18 +57,33 @@ def trigger_geofence_alert(user, lng, lat):
     Called when child exits safe zone.
     Creates an Incident and notifies all linked parents.
     """
+    # Find all linked parents
+    parents = User.objects(linked_dependents=user.email)
+    
+    # The Incident model requires a parent_id. We'll use the first one as primary.
+    primary_parent = parents.first()
+    if not primary_parent:
+        print(f"[ALERT ERROR] No parents found for {user.email}. Cannot record incident.")
+        return None
+
     # Create incident
     incident = Incident(
         user_id      = user,
+        parent_id    = primary_parent,
         location     = {'type': 'Point', 'coordinates': [lng, lat]},
-        type         = 'geofence',
-        ai_perception = f'{user.full_name} has left the safe zone.',
         status       = 'active',
     )
-    incident.save()
+    # Extra metadata (saved because Incident model has strict=False)
+    incident.type = 'geofence'
+    incident.ai_perception = f'{user.full_name} has left the safe zone.'
+    
+    try:
+        incident.save()
+    except Exception as e:
+        print(f"[ALERT ERROR] Failed to save incident: {e}")
+        return None
 
     # Notify all linked parents
-    parents = User.objects(linked_dependents=user.email)
     for parent in parents:
         send_push_notification(
             parent_id = str(parent.id),
