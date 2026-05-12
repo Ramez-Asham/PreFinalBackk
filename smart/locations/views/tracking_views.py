@@ -1,7 +1,9 @@
+from cv2 import data
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-
+from ultralytics import data
+from rest_framework.permissions import IsAuthenticated
 from locations.models import LocationLog, SafeZone
 from users.models import User
 from locations.serializers import LocationUpdateSerializer, SafeZoneSerializer
@@ -15,8 +17,9 @@ class LocationUpdateView(APIView):
     def post(self, request):
         serializer = LocationUpdateSerializer(data=request.data)
         if serializer.is_valid():
-            lng = serializer.validated_data['lng']
-            lat = serializer.validated_data['lat']
+            data = serializer.validated_data
+            lng = data.get('lng')
+            lat = data.get('lat')
 
             is_safe = check_geofence(request.user.id, lng, lat)
 
