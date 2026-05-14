@@ -3,6 +3,11 @@
 import os
 import sys
 
+# --- الـ 3 سطور دول لازم يكونوا هنا فوق خالص قبل أي Import لـ Django ---
+os.environ["FLAGS_enable_pir_api"] = "0"
+os.environ["FLAGS_use_mkldnn"] = "0"
+os.environ["KMP_DUPLICATE_LIB_OK"] = "True"
+
 
 def main():
     """Run administrative tasks."""
