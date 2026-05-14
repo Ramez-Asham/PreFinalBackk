@@ -8,4 +8,5 @@ urlpatterns = [
     path('emergency/', include('emergency.urls')),
     path('ai/', include('ai_features.urls')),
     path('notifications/', include('shared.urls')), 
+    path('users/', include('users.urls')),
 ]
