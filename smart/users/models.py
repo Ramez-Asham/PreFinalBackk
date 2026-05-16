@@ -18,6 +18,8 @@ class User(me.Document):
     avatar = me.StringField(default=None)
     role = me.StringField(choices=ROLE_CHOICES, required=True)
     phone_number = me.StringField()
+    fcm_token = me.StringField()
+    expo_push_token = me.StringField()
     is_active = me.BooleanField(default=True)
 
     # Relationships (by email, not ID)
@@ -38,6 +40,8 @@ class User(me.Document):
         'indexes': [
             {'fields': ['email'], 'unique': True, 'sparse': True},
             {'fields': ['google_id'], 'unique': True, 'sparse': True},
+            {'fields': ['fcm_token'], 'sparse': True},
+            {'fields': ['expo_push_token'], 'sparse': True},
             {'fields': ['role']}
         ]
     }

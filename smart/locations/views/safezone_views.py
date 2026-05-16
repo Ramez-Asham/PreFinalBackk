@@ -21,9 +21,12 @@ class SafeZoneView(APIView):
     POST, GET, DELETE operations for SafeZones.
     Protected by IsParent permission.
     """
-    permission_classes = [IsParentOrAdmin]
+    permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        if getattr(request.user, 'role', '') not in ('parent', 'admin'):
+            return Response({"error": "Forbidden"}, status=status.HTTP_403_FORBIDDEN)
+
         serializer = SafeZoneSerializer(data=request.data)
         if serializer.is_valid():
             dependent_id = serializer.validated_data.get('dependent_id')
@@ -40,6 +43,11 @@ class SafeZoneView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     def get(self, request):
+        if getattr(request.user, 'role', '') in ('child', 'visually_impaired'):
+            zones = SafeZone.objects(dependent_id=request.user)
+            serializer = SafeZoneSerializer(zones, many=True)
+            return Response(serializer.data, status=status.HTTP_200_OK)
+
         child_id = request.query_params.get('child_id')
 
         if child_id:
@@ -56,6 +64,9 @@ class SafeZoneView(APIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     def put(self, request, zone_id=None):
+        if getattr(request.user, 'role', '') not in ('parent', 'admin'):
+            return Response({"error": "Forbidden"}, status=status.HTTP_403_FORBIDDEN)
+
         if not zone_id:
             return Response({"error": "Zone ID is required"}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -76,6 +87,9 @@ class SafeZoneView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     def delete(self, request, zone_id=None):
+        if getattr(request.user, 'role', '') not in ('parent', 'admin'):
+            return Response({"error": "Forbidden"}, status=status.HTTP_403_FORBIDDEN)
+
         if not zone_id:
             return Response({"error": "Zone ID is required"}, status=status.HTTP_400_BAD_REQUEST)
 
