@@ -30,9 +30,11 @@ class RegisterView(APIView):
             # -----------------------------------
 
             tokens = get_tokens_for_user(user)
-            # Resolve linked_parents emails → User objects so frontend gets IDs
+            # Resolve linked users' emails → User objects so frontend gets IDs
             parent_emails = getattr(user, 'linked_parents', [])
             parents = User.objects(email__in=parent_emails) if parent_emails else []
+            dependent_emails = getattr(user, 'linked_dependents', [])
+            dependents = User.objects(email__in=dependent_emails) if dependent_emails else []
             return Response({
                 'message': 'User registered successfully.',
                 'user': {
@@ -43,6 +45,10 @@ class RegisterView(APIView):
                     'linked_parents': [
                         {'id': str(p.id), 'full_name': p.full_name, 'email': p.email}
                         for p in parents
+                    ],
+                    'linked_dependents': [
+                        {'id': str(d.id), 'full_name': d.full_name, 'email': d.email}
+                        for d in dependents
                     ],
                 },
                 **tokens
@@ -81,9 +87,11 @@ class LoginView(APIView):
 
         tokens = get_tokens_for_user(user)
 
-        # Resolve linked_parents emails → User objects so frontend gets IDs
+        # Resolve linked users' emails → User objects so frontend gets IDs
         parent_emails = getattr(user, 'linked_parents', [])
         parents = User.objects(email__in=parent_emails) if parent_emails else []
+        dependent_emails = getattr(user, 'linked_dependents', [])
+        dependents = User.objects(email__in=dependent_emails) if dependent_emails else []
 
         return Response({
             'message': 'Login successful.',
@@ -96,6 +104,10 @@ class LoginView(APIView):
                 'linked_parents': [
                     {'id': str(p.id), 'full_name': p.full_name, 'email': p.email}
                     for p in parents
+                ],
+                'linked_dependents': [
+                    {'id': str(d.id), 'full_name': d.full_name, 'email': d.email}
+                    for d in dependents
                 ],
             },
             **tokens
@@ -192,7 +204,7 @@ class MeParentsView(APIView):
         parent_emails = getattr(request.user, 'linked_parents', [])
         if not parent_emails:
             return Response(
-                {'linked_parents': [], 'message': 'No parents linked to this account.'},
+                {'linked_parents': [], 'message': 'No users linked to this account.'},
                 status=status.HTTP_200_OK
             )
         parents = User.objects(email__in=parent_emails)

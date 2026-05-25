@@ -92,7 +92,7 @@ class EmergencyAlertView(APIView):
 
     def post(self, request):
         data = request.data
-        parent_id = data.get('parent_id')
+        target_id = data.get('parent_id') or data.get('target_id')
         location = data.get('location')
 
         if not location or not isinstance(location, list) or len(location) != 2:
@@ -102,52 +102,54 @@ class EmergencyAlertView(APIView):
             )
 
 
-        if parent_id:
-            parent = _get_user_by_id(parent_id)
-            if not parent:
+        if target_id:
+            target_user = _get_user_by_id(target_id)
+            if not target_user:
                 return Response(
-                    {"error": "Parent user not found."},
+                    {"error": "User not found."},
                     status=status.HTTP_404_NOT_FOUND
                 )
+            linked_users = [target_user]
         else:
-
-            parent_emails = getattr(request.user, 'linked_parents', [])
-            if not parent_emails:
+            linked_emails = list(set(getattr(request.user, 'linked_parents', []) + getattr(request.user, 'linked_dependents', [])))
+            if not linked_emails:
                 return Response(
-                    {"error": "No parents linked to your account. Ask your parent to link you first."},
+                    {"error": "No users linked to your account. Please link a user first."},
                     status=status.HTTP_400_BAD_REQUEST
                 )
-            parent = User.objects(email__in=parent_emails).first()
-            if not parent:
+            linked_users = list(User.objects(email__in=linked_emails))
+            if not linked_users:
                 return Response(
-                    {"error": "Linked parent account not found in database."},
+                    {"error": "Linked account not found in database."},
                     status=status.HTTP_404_NOT_FOUND
                 )
 
 
         alert = Incident(
             user_id=request.user,
-            parent_id=parent,
             location={'type': 'Point', 'coordinates': location},
             status='active'
         )
+        if target_id:
+            alert.parent_id = linked_users[0]
         alert.save()
 
-        send_push_notification(
-            parent_id=str(parent.id),
-            title="SOS Emergency Alert!",
-            body=f"{request.user.full_name or 'Your dependent'} has triggered an emergency alert.",
-            data={
-                "alert_id": str(alert.id),
-                "lat": str(location[1]),
-                "lon": str(location[0])
-            }
-        )
+        for user in linked_users:
+            send_push_notification(
+                parent_id=str(user.id),
+                title="SOS Emergency Alert!",
+                body=f"{request.user.full_name or 'A linked user'} has triggered an emergency alert.",
+                data={
+                    "alert_id": str(alert.id),
+                    "lat": str(location[1]),
+                    "lon": str(location[0])
+                }
+            )
 
         return Response({
             "message": "Emergency alert triggered successfully.",
             "alert_id": str(alert.id),
-            "parent_id": str(parent.id),
+            "notified_users": [str(u.id) for u in linked_users],
         }, status=status.HTTP_201_CREATED)
 
 
@@ -156,18 +158,14 @@ class EmergencyHistoryView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        user_role = getattr(request.user, 'role', '')
-
-        if user_role == 'parent':
-            dependent_emails = getattr(request.user, 'linked_dependents', [])
-            child_users = User.objects(email__in=dependent_emails)
-            incidents = Incident.objects(
-                user_id__in=list(child_users)
-            ).order_by('-created_at')
-        else:
-            incidents = Incident.objects(
-                user_id=request.user
-            ).order_by('-created_at')
+        linked_emails = list(set(getattr(request.user, 'linked_dependents', []) + getattr(request.user, 'linked_parents', [])))
+        linked_users = User.objects(email__in=linked_emails)
+        
+        all_users = list(linked_users) + [request.user]
+        
+        incidents = Incident.objects(
+            user_id__in=all_users
+        ).order_by('-created_at')
 
         data = []
         for inc in incidents:
@@ -189,18 +187,8 @@ class ResolveIncidentView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, incident_id):
-        user_role = getattr(request.user, 'role', '')
-        is_admin = getattr(request.user, 'is_staff', False) or getattr(request.user, 'is_superuser', False)
+        is_admin = getattr(request.user, 'is_staff', False) or getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') == 'admin'
         user_id = str(request.user.id)
-
-        logger.info(f"[RESOLVE] User {user_id} (role={user_role}, admin={is_admin}) attempting to resolve incident {incident_id}")
-
-        if user_role != 'parent' and not is_admin:
-            logger.warning(f"[RESOLVE] User {user_id} denied: not parent or admin (role={user_role})")
-            return Response(
-                {"error": "Only parents and admins can resolve incidents."},
-                status=status.HTTP_403_FORBIDDEN
-            )
 
         try:
             incident = Incident.objects(id=incident_id).first()
@@ -213,11 +201,10 @@ class ResolveIncidentView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        incident_parent_id = str(incident.parent_id.id) if incident.parent_id else None
-        logger.info(f"[RESOLVE] Incident parent_id: {incident_parent_id}, requesting user: {user_id}")
+        incident_user_id = str(incident.user_id.id) if incident.user_id else None
 
-        if user_role == 'parent' and incident_parent_id != user_id:
-            logger.warning(f"[RESOLVE] Parent {user_id} denied: not owner of incident (owner={incident_parent_id})")
+        if not is_admin and incident_user_id != user_id and not _users_are_linked(request.user, incident.user_id):
+            logger.warning(f"[RESOLVE] User {user_id} denied: not linked to incident owner")
             return Response(
                 {"error": "You are not authorised to resolve this incident."},
                 status=status.HTTP_403_FORBIDDEN
@@ -250,10 +237,10 @@ class InitiateCallView(APIView):
 
     def post(self, request):
         caller = request.user
-        receiver_id = request.data.get('child_id') or request.data.get('receiver_id')
+        receiver_id = request.data.get('receiver_id') or request.data.get('child_id')
 
         if not receiver_id:
-            return Response({"error": "child_id or receiver_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "receiver_id or child_id is required."}, status=status.HTTP_400_BAD_REQUEST)
 
         receiver = _get_user_by_id(receiver_id)
         if not receiver:
@@ -416,6 +403,25 @@ class EndCallView(APIView):
             call.duration_seconds = 0
 
         call.save()
+
+        # Notify the other party about the missed/ended call
+        other_party = call.receiver if request.user.id == call.caller.id else call.caller
+        other_token = getattr(other_party, 'fcm_token', None)
+        if other_token and call.status == 'missed':
+            try:
+                send_expo_push(
+                    other_token,
+                    data={
+                        'type': 'call_missed',
+                        'call_id': str(call.id),
+                        'reason': call.end_reason or 'missed',
+                    },
+                    title='Missed Call',
+                    body=f'{call.caller.full_name if call.caller else "Someone"} called',
+                )
+            except Exception as e:
+                logger.error(f"[CALL] Error notifying other party of missed call: {e}")
+
         return Response({
             "message": "Call ended.",
             "call": _serialize_call(call),
@@ -735,3 +741,98 @@ class CallHistoryView(APIView):
 #         ]
 
 #         return Response(incidents_data, status=status.HTTP_200_OK)
+
+
+class NotificationsView(APIView):
+    """
+    GET /api/emergency/notifications/ — combined feed of recent calls + incidents
+    for the authenticated user (Facebook-style bell feed).
+    Auto-resolves notifications older than 24 hours; excludes seen ones from count.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        limit = 20
+        from django.utils import timezone as tz
+        from datetime import timedelta
+        cutoff = tz.now() - timedelta(hours=24)
+
+        seen_set = set(getattr(request.user, 'seen_notifications', []) or [])
+        results = []
+
+        # 1. Recent calls involving the user (within 24h)
+        calls = CallRecord.objects(
+            Q(caller=request.user) | Q(receiver=request.user),
+            started_at__gte=cutoff,
+        ).order_by('-started_at')[:limit]
+
+        for call in calls:
+            is_missed = call.status in ('missed', 'initiated', 'ringing')
+            other = call.caller if call.receiver == request.user else call.receiver
+            cid = str(call.id)
+            results.append({
+                'id': cid,
+                'type': 'missed_call' if is_missed else 'call',
+                'other_user_id': str(other.id) if other else None,
+                'other_user_name': other.full_name if other else 'Unknown',
+                'other_user_email': other.email if other else '',
+                'message': f"{'Missed call' if is_missed else 'Call'} from {other.full_name if other else 'Unknown'}",
+                'timestamp': call.started_at.isoformat() if call.started_at else None,
+                'status': call.status,
+                'seen': cid in seen_set,
+            })
+
+        # 2. Active incidents involving the user or their dependents (within 24h)
+        caregiver_rels = UserRelationship.objects(caregiver_id=request.user)
+        caregiver_dependent_ids = [str(rel.dependent_id.id) for rel in caregiver_rels]
+        involved_ids = [str(request.user.id)] + caregiver_dependent_ids
+        involved_users = User.objects(id__in=involved_ids)
+
+        incidents = Incident.objects(
+            user_id__in=involved_users,
+            created_at__gte=cutoff,
+        ).order_by('-created_at')[:limit]
+
+        for inc in incidents:
+            subject = inc.user_id
+            iid = str(inc.id)
+            results.append({
+                'id': iid,
+                'type': 'alert',
+                'other_user_id': str(subject.id) if subject else None,
+                'other_user_name': subject.full_name if subject else 'Unknown',
+                'other_user_email': subject.email if subject else '',
+                'message': f"{'Active' if inc.status == 'active' else 'Resolved'} alert for {subject.full_name if subject else 'a user'}",
+                'timestamp': inc.created_at.isoformat() if inc.created_at else None,
+                'status': inc.status,
+                'seen': iid in seen_set,
+            })
+
+        # Sort combined feed by timestamp descending
+        results.sort(key=lambda r: r['timestamp'] or '', reverse=True)
+
+        return Response({
+            'notifications': results[:limit],
+            'unseen_count': sum(1 for r in results if not r['seen']),
+        }, status=status.HTTP_200_OK)
+
+
+class MarkNotificationsSeenView(APIView):
+    """
+    POST /api/emergency/notifications/mark-seen/ — mark notifications as seen.
+    Body: { "ids": ["id1", "id2", ...] }
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        ids = request.data.get('ids', [])
+        if not isinstance(ids, list) or not ids:
+            return Response({'error': 'ids must be a non-empty list.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        seen = set(getattr(request.user, 'seen_notifications', []) or [])
+        for nid in ids:
+            seen.add(str(nid))
+
+        request.user.seen_notifications = list(seen)
+        request.user.save()
+        return Response({'message': f'{len(ids)} notifications marked as seen.'}, status=status.HTTP_200_OK)

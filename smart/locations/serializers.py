@@ -102,7 +102,7 @@ class SafeZoneSerializer(serializers.Serializer):
 
 
 class LinkChildSerializer(serializers.Serializer):
-    dependent_email = serializers.EmailField()
+    email = serializers.EmailField()
 
-    def validate_dependent_email(self, value):
+    def validate_email(self, value):
         return value.lower()

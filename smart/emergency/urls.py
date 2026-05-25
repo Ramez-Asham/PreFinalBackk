@@ -6,6 +6,8 @@ from .views.alert_views import (
     EmergencyAlertView,
     EmergencyHistoryView,
     InitiateCallView,
+    MarkNotificationsSeenView,
+    NotificationsView,
     ResolveIncidentView,
 )
 from .views.simulation_views import SimulateLocationView
@@ -19,4 +21,7 @@ urlpatterns = [
     path('calls/history/', CallHistoryView.as_view(), name='call-history'),
     path('calls/<str:call_id>/answer/', AnswerCallView.as_view(), name='answer-call'),
     path('calls/<str:call_id>/end/', EndCallView.as_view(), name='end-call'),
+    path('notifications/', NotificationsView.as_view(), name='notifications'),
+    path('notifications/mark-seen/', MarkNotificationsSeenView.as_view(), name='notifications-mark-seen'),
+
 ]

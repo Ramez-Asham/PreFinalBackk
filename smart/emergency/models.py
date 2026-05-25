@@ -9,7 +9,7 @@ class Incident(me.Document):
     # Who sent the alert and who receives it
     user_id = me.ReferenceField(
         User, required=True, reverse_delete_rule=me.CASCADE)
-    parent_id = me.ReferenceField(User, required=True)
+    parent_id = me.ReferenceField(User, required=False)
 
     # GeoJSON Point snapshot at alert time — { type: "Point", coordinates: [lon, lat] }
     location = me.PointField(required=True)

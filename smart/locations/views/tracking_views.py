@@ -7,9 +7,9 @@ from rest_framework.permissions import IsAuthenticated
 from locations.models import LocationLog, SafeZone
 from users.models import User
 from locations.serializers import LocationUpdateSerializer, SafeZoneSerializer
-from shared.permissions import IsParentOrAdmin
 from locations.services.geofence import check_geofence, trigger_geofence_alert
 from mongoengine.errors import ValidationError
+from emergency.views.alert_views import _users_are_linked
 
 
 class LocationUpdateView(APIView):
@@ -69,9 +69,9 @@ class LocationUpdateView(APIView):
 class LocationRetrieveView(APIView):
     """
     GET /locations/location/child/<child_id>/
-    Parent or Admin only. Verifies ownership before returning location.
+    Verifies linkage before returning location.
     """
-    permission_classes = [IsParentOrAdmin]
+    permission_classes = [IsAuthenticated]
 
     def get(self, request, child_id):
         # Resolve child
@@ -79,23 +79,23 @@ class LocationRetrieveView(APIView):
             child = User.objects(id=child_id).first()
         except ValidationError:
             return Response(
-                {"error": "Invalid child ID format."},
+                {"error": "Invalid user ID format."},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
         if not child:
             return Response(
-                {"error": "Child not found."},
+                {"error": "User not found."},
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        # Verify parent owns this child
-        if request.user.role == 'parent':
-            if child.email not in request.user.linked_dependents:
-                return Response(
-                    {"error": "Unauthorized to view this child's location."},
-                    status=status.HTTP_403_FORBIDDEN
-                )
+        # Verify user is linked
+        is_admin = getattr(request.user, 'is_staff', False) or getattr(request.user, 'is_superuser', False) or getattr(request.user, 'role', '') == 'admin'
+        if not is_admin and str(request.user.id) != str(child.id) and not _users_are_linked(request.user, child):
+            return Response(
+                {"error": "Unauthorized to view this user's location."},
+                status=status.HTTP_403_FORBIDDEN
+            )
 
         # Get latest location
         latest_log = LocationLog.objects(
