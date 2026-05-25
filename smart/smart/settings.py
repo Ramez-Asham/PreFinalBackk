@@ -156,7 +156,15 @@ from pathlib import Path
 from datetime import timedelta
 import mongoengine
 import os
-from dotenv import load_dotenv
+
+try:
+    from dotenv import load_dotenv
+except ImportError:
+    def load_dotenv(*args, **kwargs):
+        return None
+
+load_dotenv()  # Load variables from .env file
+
 import firebase_admin
 from firebase_admin import credentials
 
@@ -238,10 +246,12 @@ ATLAS_URI = os.getenv(
 )
 
 try:
+    import certifi
     mongoengine.connect(
         host=ATLAS_URI,
         serverSelectionTimeoutMS=5000,   # fail fast instead of hanging 21 s
         connectTimeoutMS=5000,
+        tlsCAFile=certifi.where()        # prevents SSL handshake/certificate verification errors
     )
     print("[INFO] MongoDB connected successfully.")
 except Exception as _mongo_err:
@@ -299,13 +309,13 @@ USE_TZ = True
 STATIC_URL = 'static/'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '486768143832-6ugm2qd44t0m6qe3o44c87p9sbgr5kln.apps.googleusercontent.com')
-GOOGLE_CLIENT_SECRET = os.getenv('GOOGLE_CLIENT_SECRET', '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')
+GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID')
+GOOGLE_CLIENT_SECRET = os.getenv('GOOGLE_CLIENT_SECRET')
 
 # ── Firebase Initialization ──
 if not firebase_admin._apps:
     # Build absolute path to ensure the file is found regardless of where manage.py is run
-    default_cred_path = BASE_DIR / 'firebase-credentials.json'
+    default_cred_path = BASE_DIR / 'smartaid-62106-firebase-adminsdk-fbsvc-db57a16b3a.json'
     cred_path = os.getenv('FIREBASE_CREDENTIALS_PATH', default_cred_path)
 
     if os.path.exists(cred_path):

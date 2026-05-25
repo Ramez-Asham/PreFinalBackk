@@ -12,3 +12,18 @@ numpy<2.0.0
 # Needed for the RTL and logic cleanup in your SmartAidOCR class
 arabic-reshaper
 python-bidi
+
+uvicorn
+fastapi
+python-multipart
+
+fastapi
+python-multipart
+uvicorn
+ultralytics
+
+# ... (your other dependencies) ...
+fastapi
+python-multipart
+uvicorn
+ultralytics

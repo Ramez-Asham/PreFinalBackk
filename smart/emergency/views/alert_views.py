@@ -6,6 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from emergency.models import Incident
 from users.models import User
 from shared.utils import send_push_notification
+from shared.permissions import IsParent
 
 
 class EmergencyAlertView(APIView):
@@ -117,15 +118,9 @@ class ResolveIncidentView(APIView):
 
     Only accessible by a parent who is the designated parent_id on the incident.
     """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsParent]
 
     def post(self, request, incident_id):
-        if getattr(request.user, 'role', '') != 'parent':
-            return Response(
-                {"error": "Only parents can resolve incidents."},
-                status=status.HTTP_403_FORBIDDEN
-            )
-
         incident = Incident.objects(id=incident_id).first()
         if not incident:
             return Response(
