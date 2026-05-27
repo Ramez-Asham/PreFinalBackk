@@ -18,12 +18,15 @@ class User(me.Document):
     avatar = me.StringField(default=None)
     role = me.StringField(choices=ROLE_CHOICES, required=True)
     phone_number = me.StringField()
+    fcm_token = me.StringField()
+    expo_push_token = me.StringField()
     is_active = me.BooleanField(default=True)
 
     # Relationships (by email, not ID)
     emergency_contacts = me.ListField(me.EmailField())  # List of email addresses
     linked_dependents = me.ListField(me.EmailField())  # List of dependent emails
     linked_parents = me.ListField(me.EmailField())  # List of parent emails
+    seen_notifications = me.ListField(me.StringField())  # IDs of seen call/incident notifications
 
     created_at = me.DateTimeField(default=timezone.now, required=True)
     updated_at = me.DateTimeField()
@@ -38,6 +41,8 @@ class User(me.Document):
         'indexes': [
             {'fields': ['email'], 'unique': True, 'sparse': True},
             {'fields': ['google_id'], 'unique': True, 'sparse': True},
+            {'fields': ['fcm_token'], 'sparse': True},
+            {'fields': ['expo_push_token'], 'sparse': True},
             {'fields': ['role']}
         ]
     }
@@ -46,7 +51,7 @@ class User(me.Document):
 
 
 class DependentProfile(me.Document):
-    ROLE_CHOICES = ('visually_impaired', 'child', 'elderly')
+    ROLE_CHOICES = ('visually_impaired', 'child', 'elderly', 'user', 'admin', 'parent')
 
     user_id = me.ReferenceField(
         User, required=True, reverse_delete_rule=me.CASCADE)
@@ -76,7 +81,7 @@ class UserRelationship(me.Document):
     dependent_id = me.ReferenceField(
         User, required=True, reverse_delete_rule=me.CASCADE)
     relationship_type = me.StringField(
-        choices=('parent', 'guardian', 'caregiver'), required=True)
+        choices=('parent', 'guardian', 'caregiver', 'linked'), required=True)
 
     # Permissions: Can this caregiver see location? Can they edit safe zones?
     can_track = me.BooleanField(default=True)

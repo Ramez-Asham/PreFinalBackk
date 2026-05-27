@@ -3,10 +3,7 @@ from .models import User
 from django.contrib.auth.hashers import make_password
 
 class UserSerializer(serializers.Serializer):
-    """
-    Serializer يعرض بيانات المستخدم (Mapping من MongoEngine Document)
-    """
-    # نستخدم str لضمان تحويل ObjectId الخاص بـ MongoDB إلى نص
+
     id = serializers.CharField(read_only=True) 
     full_name = serializers.CharField(max_length=150, required=False)
     email = serializers.EmailField()

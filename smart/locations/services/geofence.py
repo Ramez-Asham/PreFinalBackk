@@ -3,6 +3,7 @@ from users.models import User
 from emergency.models import Incident
 from shared.utils import send_push_notification
 from django.utils import timezone
+from mongoengine import Q
 
 
 def check_geofence(user_id, lng, lat):
@@ -58,7 +59,7 @@ def trigger_geofence_alert(user, lng, lat):
     Creates an Incident and notifies all linked parents.
     """
     # Find all linked parents
-    parents = User.objects(linked_dependents=user.email)
+    parents = User.objects(Q(linked_dependents=user.email) | Q(linked_parents=user.email))
     
     # The Incident model requires a parent_id. We'll use the first one as primary.
     primary_parent = parents.first()

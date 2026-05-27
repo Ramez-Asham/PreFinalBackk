@@ -175,7 +175,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.getenv('SECRET_KEY')
 DEBUG = os.getenv('DEBUG') == 'True'
 ALLOWED_HOSTS = ['*']
-
+AGORA_APP_ID = (os.environ.get('AGORA_APP_ID') or '').strip('"\' ')
+AGORA_APP_CERTIFICATE = (os.environ.get('AGORA_APP_CERTIFICATE') or '').strip('"\' ')
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',

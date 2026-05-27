@@ -78,7 +78,8 @@ def evaluate_ai_emergency(description, threat_level, user_id):
     parent_id = None
     
     if user:
-        parents = User.objects(linked_dependents=user.email)
+        from mongoengine import Q
+        parents = User.objects(Q(linked_dependents=user.email) | Q(linked_parents=user.email))
         parent_id = str(parents[0].id) if parents else None
 
     if not latest_log or not parent_id:
