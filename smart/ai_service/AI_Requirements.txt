@@ -9,21 +9,20 @@ opencv-python
 numpy<2.0.0
 
 # --- Text Processing ---
-# Needed for the RTL and logic cleanup in your SmartAidOCR class
 arabic-reshaper
 python-bidi
 
 uvicorn
 fastapi
 python-multipart
-
-fastapi
-python-multipart
-uvicorn
 ultralytics
 
-# ... (your other dependencies) ...
-fastapi
-python-multipart
-uvicorn
-ultralytics
+tensorflow
+opencv-python
+
+# --- Real-time WebSocket ---
+websockets>=12.0
+
+# --- WebRTC ---
+aiortc>=1.6.0
+av>=10.0.0
