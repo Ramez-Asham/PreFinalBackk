@@ -6,8 +6,9 @@ from rest_framework import status
 from datetime import datetime
 import traceback 
 
-# استخدام الـ Absolute Imports لضمان الربط الصحيح مع ملفات الـ AI والـ Models
-from ai_features.services.ai_service import describe_image, read_text_from_image, evaluate_ai_emergency
+# استخدام الـ Absolute Imports من فولدر services
+from ai_features.services.ai_service import describe_image, evaluate_ai_emergency, analyze_communication_cues, analyze_nearest_object
+from ai_features.services.ocr_engine import SmartAidOCR 
 from ai_features.models import ObstacleLog
 
 class DescribeImageView(APIView):
@@ -69,9 +70,162 @@ class DescribeImageView(APIView):
             traceback.print_exc() 
             return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
+class AskImageView(APIView):
+    """
+    مسؤول عن وصف المشهد في الصورة باستخدام OpenAI (Ask feature)
+    """
+    parser_classes = [MultiPartParser]
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        if 'image' not in request.FILES:
+            return Response({"error": "لم يتم إرسال صورة"}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            image_file = request.FILES['image']
+            image_bytes = image_file.read()
+
+            ocr_engine = SmartAidOCR()
+            result = ocr_engine.describe_scene(image_bytes)
+
+            if result.get("status") == "error":
+                return Response({"error": result.get("error")}, status=status.HTTP_400_BAD_REQUEST)
+
+            return Response({
+                "status": "success",
+                "description": result.get("description"),
+                "audio_base64": result.get("audio_base64")
+            }, status=status.HTTP_200_OK)
+
+        except Exception as e:
+            traceback.print_exc()
+            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class CommunicateView(APIView):
+    """
+    يحلل إذا كان هناك شخص يحاول التواصل مع المستخدم (Communication Cues)
+    """
+    parser_classes = [MultiPartParser]
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        if 'image' not in request.FILES:
+            return Response({"error": "لم يتم إرسال صورة"}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            image_file = request.FILES['image']
+            image_bytes = image_file.read()
+
+            cues = analyze_communication_cues(image_bytes)
+
+            return Response({
+                "status": "success",
+                "cues": cues,
+                "description": cues.get("description", ""),
+            }, status=status.HTTP_200_OK)
+
+        except Exception as e:
+            traceback.print_exc()
+            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class NearestObjectView(APIView):
+    parser_classes = [MultiPartParser]
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        if 'image' not in request.FILES:
+            return Response({"error": "No image provided"}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            image_file = request.FILES['image']
+            image_bytes = image_file.read()
+            result = analyze_nearest_object(image_bytes)
+            return Response({
+                "status": "success",
+                **result,
+            }, status=status.HTTP_200_OK)
+        except Exception as e:
+            traceback.print_exc()
+            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class CardsView(APIView):
+    parser_classes = [MultiPartParser]
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        if 'image' not in request.FILES:
+            return Response({"error": "No image provided"}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            image_file = request.FILES['image']
+            image_bytes = image_file.read()
+            ocr_engine = SmartAidOCR()
+            result = ocr_engine.analyze_cards(image_bytes)
+            if result.get("status") == "error":
+                return Response({"error": result.get("error")}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({
+                "status": "success",
+                "description": result.get("description"),
+                "audio_base64": result.get("audio_base64")
+            }, status=status.HTTP_200_OK)
+        except Exception as e:
+            traceback.print_exc()
+            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class ProductsView(APIView):
+    parser_classes = [MultiPartParser]
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        if 'image' not in request.FILES:
+            return Response({"error": "No image provided"}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            image_file = request.FILES['image']
+            image_bytes = image_file.read()
+            ocr_engine = SmartAidOCR()
+            result = ocr_engine.analyze_products(image_bytes)
+            if result.get("status") == "error":
+                return Response({"error": result.get("error")}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({
+                "status": "success",
+                "description": result.get("description"),
+                "audio_base64": result.get("audio_base64")
+            }, status=status.HTTP_200_OK)
+        except Exception as e:
+            traceback.print_exc()
+            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class MoneyView(APIView):
+    parser_classes = [MultiPartParser]
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        if 'image' not in request.FILES:
+            return Response({"error": "No image provided"}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            image_file = request.FILES['image']
+            image_bytes = image_file.read()
+            ocr_engine = SmartAidOCR()
+            result = ocr_engine.analyze_money(image_bytes)
+            if result.get("status") == "error":
+                return Response({"error": result.get("error")}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({
+                "status": "success",
+                "description": result.get("description"),
+                "audio_base64": result.get("audio_base64")
+            }, status=status.HTTP_200_OK)
+        except Exception as e:
+            traceback.print_exc()
+            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
 class ReadTextView(APIView):
     """
-    هذا الـ View مسؤول عن قراءة النصوص (OCR) باستخدام محرك SmartAidOCR المطور
+    هذا الـ View مسؤول عن قراءة النصوص (OCR) وتحويلها لصوت (TTS) باستخدام محرك SmartAidOCR
     """
     parser_classes = [MultiPartParser]
     permission_classes = [AllowAny]
@@ -84,26 +238,27 @@ class ReadTextView(APIView):
             image_file = request.FILES['image']
             image_bytes = image_file.read()
 
-            print("--- جارٍ معالجة الصورة لاستخراج النصوص (OCR Process) ---")
+            print("--- جارٍ معالجة الصورة لاستخراج النصوص والصوت (OCR + TTS) ---")
             
-            # استدعاء المحرك المطور (سيرجع قائمة نصوص مرتبة ومنطقية)
-            full_text_list = read_text_from_image(image_bytes)
+            # 1. استدعاء المحرك الذكي
+            ocr_engine = SmartAidOCR()
+            
+            # 2. تمرير الـ Bytes مباشرة للمحرك
+            result = ocr_engine.process_and_speak(image_bytes)
 
-            # تحويل القائمة لنص واحد للنطق، مع الحفاظ على الفواصل
-            # إذا كان المحرك يرجع قائمة نصوص، ندمجهم بـ ". "
-            if isinstance(full_text_list, list):
-                combined_text = ". ".join(full_text_list)
-                lines = full_text_list
-            else:
-                combined_text = full_text_list
-                lines = [full_text_list]
+            # 3. معالجة الأخطاء اللي ممكن ترجع من الذكاء الاصطناعي
+            if result.get("status") == "error":
+                # ---> التعديل هنا: غيرنا الـ status لـ HTTP_400_BAD_REQUEST عشان السيرفر ميضربش <---
+                return Response({"error": result.get("error")}, status=status.HTTP_400_BAD_REQUEST)
 
+            # 4. الرد العادي في حالة النجاح (نرسل النص والصوت الجاهز)
             return Response({
                 "status": "success",
                 "ocr_data": {
-                    "full_text": combined_text,
-                    "lines": lines,
-                    "detected_language": "mixed/arabic/english"
+                    "full_text": result.get("full_text"),
+                    "lines": result.get("lines"),
+                    "detected_language": "mixed/arabic/english",
+                    "audio_base64": result.get("audio_base64")
                 },
                 "logged": True
             }, status=status.HTTP_200_OK)

@@ -4,41 +4,49 @@ import os
 
 import websockets
 
+
 AI_SERVICE_WS_URL = os.getenv(
     "AI_SERVICE_WS_URL",
-    "ws://127.0.0.1:8001/ws/ingest/",
+ #  "ws://192.168.1.107:8001/ws/ingest/",
+    "ws://192.168.1.138:8001/ws/ingest/",
 )
 
 
 class AIServiceClient:
     """
-    Persistent WebSocket client that connects FROM Django TO the AI service.
+    Persistent WebSocket client connecting Django -> AI service.
 
-    - run_forever()  → background task: keeps the connection alive
-    - listen_loop()  → background task: receives AI responses and routes them
-                       via the provided callback into channel_layer groups
-    - send()         → sends a frame to the AI service for inference
+    - run_forever(): keeps connection alive
+    - listen_loop(callback): receives AI responses and routes them to Django groups
+    - send(data): sends frame JSON to AI service
     """
 
     def __init__(self, url: str = AI_SERVICE_WS_URL):
         self.url = url
         self.websocket = None
         self._connected = False
-
-    # ── connection management ──────────────────────────────────────────
+        self._connect_lock = asyncio.Lock()
 
     async def connect(self):
-        try:
-            self.websocket = await websockets.connect(self.url)
-            self._connected = True
-            print(f"[Django WS] Connected to AI service at {self.url}")
-        except Exception as e:
-            print(f"[Django WS] Connection failed: {e}")
-            self._connected = False
-            self.websocket = None
+        async with self._connect_lock:
+            if self._connected and self.websocket is not None:
+                return
+
+            try:
+                self.websocket = await websockets.connect(
+                    self.url,
+                    max_size=8 * 1024 * 1024,
+                    ping_interval=20,
+                    ping_timeout=20,
+                )
+                self._connected = True
+                print(f"[Django WS] Connected to AI service at {self.url}")
+            except Exception as e:
+                print(f"[Django WS] Connection failed: {e}")
+                self._connected = False
+                self.websocket = None
 
     async def run_forever(self):
-        """Loop: reconnect on failure, sleep 5 s between attempts."""
         while True:
             if not self._connected:
                 print("[Django WS] Attempting to connect to AI service...")
@@ -55,11 +63,10 @@ class AIServiceClient:
             self.websocket = None
         print("[Django WS] Connection closed")
 
-    # ── send frames → AI service ──────────────────────────────────────
-
     async def send(self, data: dict):
         if not self._connected or self.websocket is None:
             raise ConnectionError("[Django WS] Not connected to AI service")
+
         try:
             await self.websocket.send(json.dumps(data))
         except Exception as e:
@@ -68,20 +75,12 @@ class AIServiceClient:
             self.websocket = None
             raise
 
-    # ── receive responses ← AI service ─────────────────────────────────
-
     async def listen_loop(self, callback):
-        """
-        Background task: receives every message from the AI service
-        and hands it to *callback* (a callable that accepts the parsed dict).
-
-        The callback is provided by asgi.py and pushes into channel-layer
-        groups by session_id.
-        """
         while True:
             if not self._connected or self.websocket is None:
                 await asyncio.sleep(1)
                 continue
+
             try:
                 raw = await self.websocket.recv()
                 data = json.loads(raw)

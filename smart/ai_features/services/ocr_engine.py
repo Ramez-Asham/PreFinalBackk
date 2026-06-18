@@ -1,184 +1,15 @@
-# # import os
-# # import cv2
-# # import numpy as np
-# # import logging
-# # from paddleocr import PaddleOCR
-# # from arabic_reshaper import reshape
-# # from bidi.algorithm import get_display
-
-# # # إصلاحات بايثون 3.12 والمحركات الحديثة
-# # os.environ["FLAGS_enable_pir_api"] = "0"
-# # os.environ["FLAGS_use_mkldnn"] = "0"
-# # logging.getLogger("ppocr").setLevel(logging.ERROR)
-
-# # class SmartAidOCR:
-# #     _instance = None  
-
-# #     def __new__(cls):
-# #         if cls._instance is None:
-# #             cls._instance = super(SmartAidOCR, cls).__new__(cls)
-# #             cls._instance._initialized = False
-# #         return cls._instance
-
-# #     def __init__(self):
-# #         if self._initialized: return
-# #         # استخدام V4 مع unclip_ratio عالي (3.0) لقط خط الإيد بدقة
-# #         self.engine = PaddleOCR(use_angle_cls=True, lang='ar', det_db_unclip_ratio=3.0, ocr_version='PP-OCRv4', show_log=False)
-# #         self._initialized = True
-
-# #     def process(self, img_path):
-# #         img = cv2.imread(img_path)
-# #         if img is None: return ["Error: Image not found."]
-        
-# #         # --- تحسين الصورة (السر في دقة aa.jpg) ---
-# #         # تحويل لرمادي ثم تحويل لأبيض وأسود صريح لعزل النص عن خلفية الخريطة
-# #         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-# #         processed = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 11, 2)
-
-# #         result = self.engine.ocr(processed, cls=True)
-# #         if not result or not result[0]: return ["No text detected."]
-
-# #         raw_data = []
-# #         for line in result[0]:
-# #             coords, (text, conf) = line
-            
-# #             # تصحيح العربي (سأتمسك وليس كسمتأس)
-# #             is_ar = any('\u0600' <= c <= '\u06FF' for c in text)
-# #             if is_ar:
-# #                 clean_text = get_display(reshape(text))
-# #             else:
-# #                 clean_text = text
-
-# #             y_center = (coords[0][1] + coords[2][1]) / 2 
-# #             raw_data.append({'text': clean_text, 'y': y_center, 'x': coords[0][0], 'is_ar': is_ar})
-
-# #         # ترتيب السطور (من فوق لتحت)
-# #         raw_data.sort(key=lambda r: r['y'])
-        
-# #         final_rows = []
-# #         if raw_data:
-# #             current_row = [raw_data[0]]
-# #             for i in range(1, len(raw_data)):
-# #                 if abs(raw_data[i]['y'] - raw_data[i-1]['y']) < 35:
-# #                     current_row.append(raw_data[i])
-# #                 else:
-# #                     final_rows.append(self._merge_row(current_row))
-# #                     current_row = [raw_data[i]]
-# #             final_rows.append(self._merge_row(current_row))
-        
-# #         return final_rows
-
-# #     def _merge_row(self, row_items):
-# #         # الترتيب من اليمين للشمال لو السطر فيه عربي
-# #         is_rtl = any(item['is_ar'] for item in row_items)
-# #         row_items.sort(key=lambda r: r['x'], reverse=is_rtl)
-# #         return " ".join([item['text'].strip() for item in row_items])
-
-# import os
-# import logging
-
-# # ✅ Must be set BEFORE paddleocr import
-# os.environ["FLAGS_enable_pir_api"] = "0"
-# os.environ["FLAGS_use_mkldnn"] = "0"
-
-# import cv2
-# import numpy as np
-# import logging
-# from paddleocr import PaddleOCR
-# from arabic_reshaper import reshape
-# from bidi.algorithm import get_display
-
-# logging.getLogger("ppocr").setLevel(logging.ERROR)
-
-
-# class SmartAidOCR:
-#     _instance = None
-
-#     def __new__(cls):
-#         if cls._instance is None:
-#             cls._instance = super().__new__(cls)
-#             cls._instance._initialized = False
-#         return cls._instance
-
-#     def __init__(self):
-#         if self._initialized: return
-#         # استخدام V4 مع unclip_ratio عالي (3.0) لقط خط الإيد بدقة
-#         self.engine = PaddleOCR(use_angle_cls=True, lang='ar', det_db_unclip_ratio=3.0, ocr_version='PP-OCRv4', show_log=False)
-#         self._initialized = True
-
-#     def process(self, img_path):
-#         img = cv2.imread(img_path)
-#         if img is None: return ["Error: Image not found."]
-        
-#         # --- تحسين الصورة (السر في دقة aa.jpg) ---
-#         # تحويل لرمادي ثم تحويل لأبيض وأسود صريح لعزل النص عن خلفية الخريطة
-#         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-#         processed = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 11, 2)
-
-#         result = self.engine.ocr(processed, cls=True)
-#         if not result or not result[0]: return ["No text detected."]
-
-#         raw_data = []
-#         for line in result[0]:
-#             coords, (text, conf) = line
-            
-#             # تصحيح العربي (سأتمسك وليس كسمتأس)
-#             is_ar = any('\u0600' <= c <= '\u06FF' for c in text)
-#             if is_ar:
-#                 clean_text = get_display(reshape(text))
-#             else:
-#                 clean_text = text
-
-#             y_center = (coords[0][1] + coords[2][1]) / 2 
-#             raw_data.append({'text': clean_text, 'y': y_center, 'x': coords[0][0], 'is_ar': is_ar})
-
-#         # ترتيب السطور (من فوق لتحت)
-#         raw_data.sort(key=lambda r: r['y'])
-        
-#         final_rows = []
-#         if raw_data:
-#             current_row = [raw_data[0]]
-#             for item in raw_data[1:]:
-#                 # ✅ Compare against the row's average y, not just previous item
-#                 row_avg_y = sum(r['y'] for r in current_row) / len(current_row)
-#                 if abs(item['y'] - row_avg_y) < 35:
-#                     current_row.append(item)
-#                 else:
-#                     final_rows.append(self._merge_row(current_row))
-#                     current_row = [item]
-#             final_rows.append(self._merge_row(current_row))
-
-#         return final_rows
-
-#     def _merge_row(self, row_items):
-#         # الترتيب من اليمين للشمال لو السطر فيه عربي
-#         is_rtl = any(item['is_ar'] for item in row_items)
-#         # ✅ RTL: sort by right edge descending; LTR: sort by left edge ascending
-#         if is_rtl:
-#             row_items.sort(key=lambda r: r['x_right'], reverse=True)
-#         else:
-#             row_items.sort(key=lambda r: r['x_left'])
-#         return " ".join(item['text'].strip() for item in row_items)
-
 import os
-import cv2
-import numpy as np
+import base64
+import io
 import logging
+from PIL import Image
+from openai import OpenAI
 
-# إعدادات البيئة المستقرة
-os.environ["FLAGS_enable_pir_api"] = "0"
-os.environ["FLAGS_use_mkldnn"] = "0"
-os.environ["KMP_DUPLICATE_LIB_OK"] = "True"
-os.environ["OMP_NUM_THREADS"] = "1"
-
-from paddleocr import PaddleOCR
-from arabic_reshaper import reshape
-from bidi.algorithm import get_display
-
-logging.getLogger("ppocr").setLevel(logging.ERROR)
+# إعداد الـ Logger
+logger = logging.getLogger(__name__)
 
 class SmartAidOCR:
-    _instance = None  
+    _instance = None
 
     def __new__(cls):
         if cls._instance is None:
@@ -188,85 +19,239 @@ class SmartAidOCR:
 
     def __init__(self):
         if self._initialized: return
-        print("--- [AI] Upgrading to SmartAid Server-Side OCR (V4 Pro) ---")
+        print("--- [AI] Loading SmartAid Vision & Audio Engine (Optimized) ---")
         
-        # التعديل هنا: استخدام موديلات السيرفر لأقصى دقة
-        self.engine = PaddleOCR(
-            use_angle_cls=True, 
-            lang='ar', 
-            ocr_version='PP-OCRv4',
-            # استخدام الموديلات الأكبر (Server) لو متاحة، أو تحسين الـ Mobile
-            det_db_thresh=0.3,
-            det_db_box_thresh=0.6,
-            show_log=False,
-            ir_optim=False,
-            use_mkldnn=False
-        )
+        api_key = os.environ.get("OPENAI_API_KEY")
+        if not api_key:
+            print("[!] Warning: OPENAI_API_KEY is not set in your .env file!")
+
+        self.client = OpenAI(api_key=api_key)
+        self.vision_model = "gpt-4o-mini"
+        self.tts_model = "tts-1"
+        self.voice = "alloy"
         self._initialized = True
 
-    def _enhance_for_ocr(self, img):
-        """تحسين جودة الصورة للموديل (Sharpening & Contrast)"""
-        # 1. تحويل لـ LAB لتحسين الإضاءة بدون التأثير على الألوان
-        lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
-        l, a, b = cv2.split(lab)
-        clahe = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(8,8))
-        cl = clahe.apply(l)
-        enhanced_img = cv2.merge((cl, a, b))
-        enhanced_img = cv2.cvtColor(enhanced_img, cv2.COLOR_LAB2BGR)
+    def _resize_and_encode(self, image_bytes):
+        """السر هنا: تصغير وضغط الصورة قبل ما تروح لـ OpenAI عشان نوفر 80% من التوكنز"""
+        img = Image.open(io.BytesIO(image_bytes))
         
-        # 2. تقليل التشويش (Denoising)
-        denoised = cv2.fastNlMeansDenoisingColored(enhanced_img, None, 10, 10, 7, 21)
-        
-        # 3. سن الحروف (Sharpening)
-        kernel = np.array([[-1,-1,-1], [-1,9,-1], [-1,-1,-1]])
-        sharpened = cv2.filter2D(denoised, -1, kernel)
-        
-        return sharpened
-
-    def process(self, img_path):
-        img = cv2.imread(img_path)
-        if img is None: return ["Error: Image not found."]
-        
-        # تحسين الصورة قبل البدء
-        img = self._enhance_for_ocr(img)
-        
-        # إضافة إطار أبيض
-        img = cv2.copyMakeBorder(img, 50, 50, 50, 50, cv2.BORDER_CONSTANT, value=[255, 255, 255])
-        
-        # القراءة
-        result = self.engine.ocr(img, cls=True)
-
-        if not result or not result[0]:
-            return ["No text detected."]
-
-        raw_data = []
-        for line in result[0]:
-            coords, (text, conf) = line
+        # تحويل لصيغة RGB تجنباً لأي مشاكل في صيغ الصور
+        if img.mode != 'RGB':
+            img = img.convert('RGB')
             
-            # الفلترة بناءً على الثقة (Confidence)
-            if conf < 0.45: continue # تجاهل الكلام اللي الموديل شاكك فيه
-            
-            is_ar = any('\u0600' <= c <= '\u06FF' for c in text)
-            clean_text = get_display(reshape(text)) if is_ar else text
-            y_center = (coords[0][1] + coords[2][1]) / 2 
-            raw_data.append({'text': clean_text, 'y': y_center, 'x': coords[0][0], 'is_ar': is_ar})
-
-        # ترتيب السطور (نفس منطقك)
-        raw_data.sort(key=lambda r: r['y'])
-        final_rows = []
-        if raw_data:
-            current_row = [raw_data[0]]
-            for i in range(1, len(raw_data)):
-                if abs(raw_data[i]['y'] - raw_data[i-1]['y']) < 35:
-                    current_row.append(raw_data[i])
-                else:
-                    final_rows.append(self._merge_row(current_row))
-                    current_row = [raw_data[i]]
-            final_rows.append(self._merge_row(current_row))
+        # تصغير الصورة بحيث أطول ضلع ميزيدش عن 1024 بيكسل
+        img.thumbnail((1024, 1024))
         
-        return final_rows
+        buffer = io.BytesIO()
+        # ضغط الصورة بنسبة 85%
+        img.save(buffer, format="JPEG", quality=85)
+        
+        return base64.b64encode(buffer.getvalue()).decode('utf-8')
 
-    def _merge_row(self, row_items):
-        is_rtl = any(item['is_ar'] for item in row_items)
-        row_items.sort(key=lambda r: r['x'], reverse=is_rtl)
-        return " ".join([item['text'].strip() for item in row_items])
+    def describe_scene(self, image_bytes):
+        """Describe the scene in an image using OpenAI Vision"""
+        print("--- [AI] Describing scene (Optimized) ... ---")
+        try:
+            base64_image = self._resize_and_encode(image_bytes)
+
+            prompt = """
+            You are a mobility assistant for a blind user. Describe this scene to help them navigate safely.
+            Focus strictly on: 
+            1. The overall location (e.g., kitchen, street, office). 
+            2. Key objects or people nearby. 
+            3. Hazards, obstacles, or clear paths (e.g., stairs, open doors, chairs in the way).
+            Use spatial directions (e.g., 'directly in front of you', 'on your left').
+            Do NOT describe lighting, colors, or minor visual details. Keep it to 2-3 concise sentences.
+            """
+
+            vision_response = self.client.chat.completions.create(
+                model=self.vision_model,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": prompt},
+                            {
+                                "type": "image_url",
+                                "image_url": {
+                                    "url": f"data:image/jpeg;base64,{base64_image}",
+                                    "detail": "high"
+                                }
+                            }
+                        ]
+                    }
+                ],
+                max_tokens=300
+            )
+
+            description = vision_response.choices[0].message.content.strip()
+            print(f"--- [AI Scene Description]:\n{description}\n-------------------")
+
+            if not description:
+                return {"status": "error", "error": "Could not describe the scene."}
+
+            tts_response = self.client.audio.speech.create(
+                model=self.tts_model,
+                voice=self.voice,
+                input=description
+            )
+
+            audio_base64 = base64.b64encode(tts_response.content).decode('utf-8')
+
+            return {
+                "status": "success",
+                "description": description,
+                "audio_base64": audio_base64
+            }
+
+        except Exception as e:
+            error_msg = f"AI Engine Error: {str(e)}"
+            print(f"[!] {error_msg}")
+            return {"status": "error", "error": error_msg}
+
+    def _analyze(self, image_bytes, prompt, log_label="Analysis"):
+        """Generic: send image + prompt to OpenAI Vision, get description + TTS."""
+        print(f"--- [AI] {log_label} ... ---")
+        try:
+            base64_image = self._resize_and_encode(image_bytes)
+            vision_response = self.client.chat.completions.create(
+                model=self.vision_model,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": prompt},
+                            {
+                                "type": "image_url",
+                                "image_url": {
+                                    "url": f"data:image/jpeg;base64,{base64_image}",
+                                    "detail": "high"
+                                }
+                            }
+                        ]
+                    }
+                ],
+                max_tokens=300
+            )
+            description = vision_response.choices[0].message.content.strip()
+            print(f"--- [AI {log_label}]:\n{description}\n-------------------")
+            if not description:
+                return {"status": "error", "error": f"Could not {log_label.lower()}."}
+            tts_response = self.client.audio.speech.create(
+                model=self.tts_model, voice=self.voice, input=description
+            )
+            audio_base64 = base64.b64encode(tts_response.content).decode('utf-8')
+            return {
+                "status": "success",
+                "description": description,
+                "audio_base64": audio_base64
+            }
+        except Exception as e:
+            error_msg = f"AI Engine Error: {str(e)}"
+            print(f"[!] {error_msg}")
+            return {"status": "error", "error": error_msg}
+
+    def analyze_cards(self, image_bytes):
+        prompt = """
+        You are an assistant for a blind user. Identify this card.
+        Output ONLY the essential data clearly so it can be read aloud via TTS:
+        1. Card Type & Issuer (e.g., National Bank Visa, Egyptian National ID, Student Card).
+        2. Full Cardholder Name.
+        3. Important Numbers (Credit card number, ID number).
+        4. Expiry Date (if visible).
+        Skip purely visual descriptions, background designs, or minor promotional text. Be direct and concise.
+        If no cards are detected, output exactly: "No cards detected."
+        """
+        return self._analyze(image_bytes, prompt, "Cards Analysis")
+
+    def analyze_products(self, image_bytes):
+        prompt = """
+        You are an assistant for a blind user. Identify this product.
+        State ONLY the most crucial information:
+        1. Brand and Exact Product Name.
+        2. Type/Flavor/Variant and Size/Weight.
+        3. Expiry date (if clearly visible).
+        4. Crucial warnings (e.g., allergies) or main dosage instructions (if it's medicine).
+        Do NOT read long ingredient lists, barcodes, or describe the visual packaging design. Keep it brief.
+        If no products are detected, output exactly: "No products detected."
+        """
+        return self._analyze(image_bytes, prompt, "Products Analysis")
+
+    def analyze_money(self, image_bytes):
+        prompt = """
+        You are an assistant for a blind user. Identify the currency in this image.
+        State ONLY the total amount and currency name clearly.
+        Examples: "20 Egyptian pounds", "Two 1 US dollar bills, totaling 2 dollars", "50 Euros".
+        Do NOT describe the color, portraits, watermarks, or visual layout of the money. The user only needs the exact monetary value.
+        If no currency is detected, output exactly: "No currency detected."
+        """
+        return self._analyze(image_bytes, prompt, "Money Analysis")
+
+    def process_and_speak(self, image_bytes):
+        print("--- [AI] Analyzing image (Optimized) ... ---")
+        try:
+            # 1. تشفير الصورة بعد ضغطها
+            base64_image = self._resize_and_encode(image_bytes)
+            
+            # 2. أمر صارم جداً: اقرأ النص فقط بدون أي إضافات
+            prompt = """
+            Extract all readable text exactly as it appears. 
+            Maintain the logical reading order (top to bottom, left to right).
+            If there is a mix of Arabic and English, ensure the text is output properly without reversing characters.
+            Output ONLY the text. Do not add conversational filler, markdown formatting, or visual descriptions.
+            If there is no text, output exactly: "No text detected."
+            """
+
+            # 3. إرسال الصورة لاستخراج النص
+            vision_response = self.client.chat.completions.create(
+                model=self.vision_model,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": prompt},
+                            {
+                                "type": "image_url",
+                                "image_url": {
+                                    "url": f"data:image/jpeg;base64,{base64_image}",
+                                    "detail": "high" # هيفضل high عشان الدقة، بس التكلفة هتقل بسبب التصغير
+                                }
+                            }
+                        ]
+                    }
+                ],
+                max_tokens=300 # قللنا ده كمان عشان نوفر أكتر
+            )
+
+            extracted_text = vision_response.choices[0].message.content.strip()
+            
+            # ---> التعديل هنا: طباعة النص اللي رجع عشان نشوفه في الكونسول <---
+            print(f"--- [AI Result]:\n{extracted_text}\n-------------------")
+            
+            if not extracted_text or "no text detected" in extracted_text.lower():
+                return {"status": "error", "error": "لم يتم العثور على أي نص في الصورة."}
+
+            # 4. تجهيز النص
+            lines = [line.strip() for line in extracted_text.split('\n') if line.strip()]
+            full_text = " ".join(lines)
+
+            # 5. تحويل النص إلى صوت
+            tts_response = self.client.audio.speech.create(
+                model=self.tts_model,
+                voice=self.voice,
+                input=full_text
+            )
+
+            audio_base64 = base64.b64encode(tts_response.content).decode('utf-8')
+
+            return {
+                "status": "success",
+                "full_text": full_text,
+                "lines": lines,
+                "audio_base64": audio_base64
+            }
+
+        except Exception as e:
+            error_msg = f"AI Engine Error: {str(e)}"
+            print(f"[!] {error_msg}")
+            return {"status": "error", "error": error_msg}

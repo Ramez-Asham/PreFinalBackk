@@ -8,8 +8,8 @@ from .ws_client import ws_client
 
 class AIIngestConsumer(AsyncWebsocketConsumer):
     """
-    Alternative ingress: an external service (e.g. AI) can push results
-    directly here.  Only broadcasts to the session group — no AI logic.
+    Alternative ingress: an external service can push results directly here.
+    It broadcasts results to the frontend session group.
     """
 
     async def connect(self):
@@ -39,12 +39,11 @@ class AlertsConsumer(AsyncWebsocketConsumer):
     Connected to by the React Native frontend at /ws/alerts/.
 
     Flow:
-      1. Frontend connects → server assigns session_id
+      1. Frontend connects -> server assigns session_id
       2. Frontend sends {"type":"frame","image":"<base64>"}
-      3. Server tags with session_id → ws_client.send() → AI service
-      4. AI service responds → ws_client.listen_loop() →
-         channel_layer.group_send(session_{id}) →
-         AlertsConsumer.ai_result() → frontend
+      3. Server tags with session_id -> ws_client.send() -> AI service
+      4. AI service responds -> ws_client.listen_loop() -> channel_layer.group_send()
+      5. This consumer forwards the AI response back to the frontend
     """
 
     async def connect(self):
@@ -74,6 +73,11 @@ class AlertsConsumer(AsyncWebsocketConsumer):
         if data.get("type") != "frame":
             return
 
+        image = data.get("image")
+        if not image:
+            return
+
+        # Always trust backend-generated session id, not client value.
         data["session_id"] = self.session_id
 
         try:
@@ -83,14 +87,32 @@ class AlertsConsumer(AsyncWebsocketConsumer):
                 "type": "error",
                 "message": "AI service unavailable, retrying...",
             }))
+        except Exception as e:
+            print(f"[AlertsConsumer] Error sending frame to AI service: {e}")
+            await self.send(json.dumps({
+                "type": "error",
+                "message": "Failed to send frame to AI service.",
+            }))
 
     async def ai_result(self, event):
-        """Called by channel layer when ws_client.listen_loop routes a result."""
+        """
+        Called by channel layer when ws_client.listen_loop routes AI result.
+
+        IMPORTANT:
+        Forward the original AI message type.
+        Do not convert every response into type='alert'.
+        The frontend needs to receive both:
+          - {"type":"alert", ...}
+          - {"type":"status", "message":"Clear", ...}
+        """
         data = event.get("data", {})
-        message = data.get("message", "")
-        if not message:
+
+        if not isinstance(data, dict):
             return
-        await self.send(json.dumps({
-            "type": "alert",
-            "message": message,
-        }))
+
+        response_type = data.get("type")
+
+        if response_type not in {"alert", "status", "error"}:
+            data["type"] = "status"
+
+        await self.send(json.dumps(data))
